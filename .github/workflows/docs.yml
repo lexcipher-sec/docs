@@ -11,9 +11,11 @@ on:
 permissions:
   contents: read
 
+# Pull requests: a new push cancels the older build. main: every merge is built and deployed
+# in order, never cancelled half-way through a deploy.
 concurrency:
   group: docs-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
