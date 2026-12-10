@@ -39,7 +39,7 @@ The guard does not link libcrypto. Every OpenSSL function it calls is resolved a
 
 ### Legacy APIs
 
-Legacy digest, HMAC, symmetric key-setup, RSA, EC (ECDSA, ECDH), DSA and DH functions are checked against the same policy: the same table modes, and the same RSA, EC, DH and HMAC rules as the provider, with the same audit events. A denied call fails the way that API reports failure (`0`, `NULL`) and leaves a `lexcipher-guard` entry on the OpenSSL error queue.
+Legacy digest, HMAC, symmetric key-setup, RSA, EC (ECDSA, ECDH), DSA and DH functions are checked against the same policy: the same table modes, and the same [RSA](/docs/policy/rules-reference/#rsa), [EC](/docs/policy/rules-reference/#ec), [DH](/docs/policy/rules-reference/#dh) and [HMAC](/docs/policy/rules-reference/#hmac) rules as the provider, with the same audit events. A denied call fails the way that API reports failure (`0`, `NULL`) and leaves a `lexcipher-guard` entry on the OpenSSL error queue.
 
 The few `void` key-setup functions that cannot report failure (for example `RC4_set_key`) **stop the process** instead of running a denied primitive:
 
@@ -67,13 +67,20 @@ Library contexts created **by providers** (`OSSL_LIB_CTX_new_from_dispatch`, `_n
   lexcipher-guard: <file>: configuration activated 'default', which bypasses the crypto policy; aborting
   ```
 
+From a shell, the two quickest bypasses fail once the guard is on:
+
+```sh
+OPENSSL_CONF=/dev/null openssl dgst -md5 <<< hi    # still denied: OPENSSL_CONF is pinned
+openssl dgst -provider default -md5 <<< hi         # still denied: loading default is refused
+```
+
 ### dlsym and engines
 
 `dlsym` itself is interposed, so `dlopen` + `dlsym` callers (Python `ctypes`, JNI, plugin loaders) get the guarded entry point instead of libcrypto's. `ENGINE_by_id` is refused.
 
 ### Certificate chains
 
-`x509.chain_signature` restricts the digests used to sign certificates in a verified chain. The guard checks it in `X509_verify_cert` for every certificate in the chain except the trust anchor (trusted by configuration, RFC 5280 §6.1) and except digestless signature algorithms (Ed25519, Ed448, ML-DSA, SLH-DSA). TLS handshake signatures stay governed by `tls.signature_algorithms`. Internal libcrypto callers (`CMS_verify`, `PKCS7_verify`, `OCSP_basic_verify`) bind locally and are not interposed.
+`x509.chain_signature` ([rule](/docs/policy/rules-reference/#x509-chain-signatures)) restricts the digests used to sign certificates in a verified chain. The guard checks it in `X509_verify_cert` for every certificate in the chain except the trust anchor (trusted by configuration, RFC 5280 §6.1) and except digestless signature algorithms (Ed25519, Ed448, ML-DSA, SLH-DSA). TLS handshake signatures stay governed by `tls.signature_algorithms`. Internal libcrypto callers (`CMS_verify`, `PKCS7_verify`, `OCSP_basic_verify`) bind locally and are not interposed.
 
 ## Without a valid policy
 

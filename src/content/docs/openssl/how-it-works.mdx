@@ -17,7 +17,7 @@ lexcipher is a provider that holds the real provider inside it. It offers OpenSS
 
 ## A wrapper, not a fork
 
-lexcipher ships no OpenSSL code. It is a normal OpenSSL 3 provider, loaded through `openssl.cnf`, that delegates every algorithm to the unmodified `default` provider or to the system's FIPS module (`fips`). This keeps the distribution's OpenSSL, its updates and, where it applies, its FIPS validation exactly as they are ([decision record 0001](/docs/decisions/)).
+lexcipher ships no OpenSSL code. It is a normal OpenSSL 3 provider, loaded through `openssl.cnf`, that delegates every algorithm to the unmodified `default` provider or to the system's FIPS module (`fips`). This keeps the distribution's OpenSSL, its updates and, where it applies, its FIPS validation exactly as they are ([decision record 0001](/docs/decisions/0001-wrapper-provider-not-fork/)).
 
 The provider has one exported symbol, `OSSL_provider_init`, and reports itself as:
 
@@ -33,8 +33,8 @@ The provider has one exported symbol, `OSSL_provider_init`, and reports itself a
 <ProviderLoad />
 
 1. **Read the policy.** The file is opened with `O_NOFOLLOW | O_CLOEXEC` and checked on the open descriptor with `fstat`: it must be a regular file, owned by root, not group- or world-writable, and no larger than the format's maximum. There is no `mmap`. In release builds the path is `/etc/lexcipher/policy.bin`, or the `policy = …` value from the provider's configuration section, which must name a file **below** `/etc/lexcipher/` (no `.`, `..` or empty components). `lexcipherctl apply` uses that to smoke-test a staged policy.
-2. **Create the inner library context.** `OSSL_LIB_CTX_new_from_dispatch` creates a private library context, and the backend named by `backend = backend:default` or `backend:fips` is loaded **into it**. `default` and `fips` are not active in the application's context at all ([decision 0004](/docs/decisions/)).
-3. **Verify the signature.** The policy is signed with ECDSA P-384 / SHA-384. The signature is checked by the backend inside the inner context (so with the `fips` backend, the FIPS module verifies it) against public keys compiled into the provider (`LEXCIPHER_TRUST_ANCHORS` at build time). Only fixed-offset framing is read before the signature check; the rest of the file is interpreted only after it. The semantic checks follow: validity window (`not_before`, `not_after`), the expected backend, and the minimum OpenSSL version.
+2. **Create the inner library context.** `OSSL_LIB_CTX_new_from_dispatch` creates a private library context, and the backend named by `backend = backend:default` or `backend:fips` is loaded **into it**. `default` and `fips` are not active in the application's context at all ([decision 0004](/docs/decisions/0004-inner-libctx-new-from-dispatch/)).
+3. **Verify the signature.** The policy is signed with ECDSA P-384 / SHA-384. The signature is checked by the backend inside the inner context (so with the `fips` backend, the FIPS module verifies it) against public keys compiled into the provider (`LEXCIPHER_TRUST_ANCHORS` at build time; see [Keys and trust anchors](/docs/policy/keys-and-trust-anchors/) and [decision 0025](/docs/decisions/0025-policy-signing-ecdsa-p384/)). Only fixed-offset framing is read before the signature check; the rest of the file is interpreted only after it. The semantic checks follow: validity window (`not_before`, `not_after`), the expected backend ([decision 0006](/docs/decisions/0006-backend-selection/)), and the minimum OpenSSL version. [The binary format](/docs/policy/binary-format/#how-a-loader-checks-it) lists every check in order.
 4. **Build the tables.** For every operation type, the backend's algorithm list is filtered through the policy: denied algorithms are left out, algorithms with a rule get wrapped functions, the rest are re-exported unchanged with `provider=lexcipher` in their properties.
 5. **Serve.** `lexcipher-inner` is installed into the inner context (below), and a `loaded` audit event is sent.
 
@@ -50,7 +50,7 @@ The provider refuses to start when the running libcrypto's major version differs
 
 ### provctx aliasing
 
-OpenSSL passes the provider's context pointer (`provctx`) back to every algorithm function. `OSSL_provider_init` returns the **backend's own** `provctx` as lexcipher's. libcrypto therefore hands the right pointer to backend functions by itself, and every algorithm lexcipher does not need to inspect is exported with the backend's **unmodified** dispatch table. lexcipher's own provider-level functions (`query_operation`, `get_capabilities`, `teardown`) find their state in a small, fixed, lock-free registry keyed by that pointer ([decision 0016](/docs/decisions/)).
+OpenSSL passes the provider's context pointer (`provctx`) back to every algorithm function. `OSSL_provider_init` returns the **backend's own** `provctx` as lexcipher's. libcrypto therefore hands the right pointer to backend functions by itself, and every algorithm lexcipher does not need to inspect is exported with the backend's **unmodified** dispatch table. lexcipher's own provider-level functions (`query_operation`, `get_capabilities`, `teardown`) find their state in a small, fixed, lock-free registry keyed by that pointer ([decision 0016](/docs/decisions/0016-provctx-aliasing/)).
 
 ### Properties and the guard provider
 
@@ -61,11 +61,13 @@ Next to lexcipher, the configuration always activates a **guard provider** that 
 - with the `default` backend it is OpenSSL's built-in `null` provider. lexcipher itself re-exports the backend's encoders, decoders and store, so no `base` provider is needed (`base` exports MD5 and SHA-1 from OpenSSL 3.6 on);
 - with the `fips` backend it is `base`, because the FIPS module has no encoders. `fips=yes` in the default properties hides base's non-FIPS digests.
 
-Because one provider is already active, libcrypto never auto-loads `default` when lexcipher refuses to start ([decision 0022](/docs/decisions/)).
+Because one provider is already active, libcrypto never auto-loads `default` when lexcipher refuses to start ([decision 0022](/docs/decisions/0022-null-guard-and-encoder-export/)).
 
 ## Three tiers
 
 <WrapTiers />
+
+The tiers are [decision 0005](/docs/decisions/0005-passthrough-dispatch-wrapping/); the side table that T1 relies on is [decision 0026](/docs/decisions/0026-operation-checks-side-table/).
 
 ### T0: pass-through
 
@@ -83,7 +85,7 @@ Signatures (`RSA`, `RSA-<digest>`, `ECDSA`, `ECDSA-<digest>`), RSA encryption an
 
 What it learns is kept in a **side table**: context pointer → slot, provider, key bits or curve, PBKDF2 and HMAC facts. The entry is created in `newctx`, copied in `dupctx` and dropped in `freectx`. An operation on a context the table does not know **fails closed** (`lexcipher: unknown operation context`). The table is split into 64 shards keyed by the context pointer, so threads rarely meet, and the allow path does not allocate.
 
-**Decisions are taken at the operation, not at `init`.** Padding, digest and iteration count can change after `init` through `set_ctx_params`, so lexcipher reads them from the backend's `get_ctx_params` at the moment of `sign`, `derive` or `final`. Signature updates are checked too, not only the final call: a PKCS#11 token starts its operation on the first update ([decision 0026](/docs/decisions/)).
+**Decisions are taken at the operation, not at `init`.** The numbers each rule checks are in the [Rules reference](/docs/policy/rules-reference/). Padding, digest and iteration count can change after `init` through `set_ctx_params`, so lexcipher reads them from the backend's `get_ctx_params` at the moment of `sign`, `derive` or `final`. Signature updates are checked too, not only the final call: a PKCS#11 token starts its operation on the first update ([decision 0026](/docs/decisions/0026-operation-checks-side-table/)).
 
 Entry points that take opaque symmetric keys lexcipher cannot inspect (`*_DERIVE_SKEY`, `MAC_INIT_SKEY`, OpenSSL 3.5 and later) are **removed** from wrapped tables. Those paths fail rather than bypass a rule.
 
@@ -104,13 +106,13 @@ Classic signature algorithms (`rsa_pss_*`, `ecdsa_*`) are built into libssl. The
 
 ## lexcipher-inner
 
-Some primitives are fetched by the **backend itself**, inside the inner context, never through lexcipher. The one that matters for the rules is the PBKDF2 behind encrypted PKCS#8 keys (PBES2; OpenSSL's encoder uses 2048 iterations). To police it, lexcipher adds a second, built-in provider to the inner context, `lexcipher-inner`. It exports only the **wrapped** PBKDF2 (same slot, same side table, same audit events as the outer one), and the inner context prefers it through `default_properties = ?provider=lexcipher-inner`. Everything else the backend fetches internally still resolves to the backend ([decision 0027](/docs/decisions/)).
+Some primitives are fetched by the **backend itself**, inside the inner context, never through lexcipher. The one that matters for the rules is the PBKDF2 behind encrypted PKCS#8 keys (PBES2; OpenSSL's encoder uses 2048 iterations). To police it, lexcipher adds a second, built-in provider to the inner context, `lexcipher-inner`. It exports only the **wrapped** PBKDF2 (same slot, same side table, same audit events as the outer one), and the inner context prefers it through `default_properties = ?provider=lexcipher-inner`. Everything else the backend fetches internally still resolves to the backend ([decision 0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/)).
 
 If a policy denies PBKDF2 at table level, `lexcipher-inner` exports nothing and internal use falls back to the backend.
 
 ## Errors
 
-Every refusal is pushed onto the OpenSSL error queue with library `ERR_LIB_PROV`, reason `ERR_R_INIT_FAIL` (load) or `ERR_R_OPERATION_FAIL` (operation), and a readable message in the error data. Every `extern "C"` entry point runs inside a panic guard: a Rust panic becomes an ordinary OpenSSL failure, never an abort. See [Fail closed and errors](/docs/openssl/fail-closed/) for the messages.
+Every refusal is pushed onto the OpenSSL error queue with library `ERR_LIB_PROV`, reason `ERR_R_INIT_FAIL` (load) or `ERR_R_OPERATION_FAIL` (operation), and a readable message in the error data. Every `extern "C"` entry point runs inside a panic guard: a Rust panic becomes an ordinary OpenSSL failure, never an abort ([decisions 0013](/docs/decisions/0013-ffi-panic-and-unsafe-policy/) and [0019](/docs/decisions/0019-error-reporting/)). See [Fail closed and errors](/docs/openssl/fail-closed/) for the messages.
 
 ## What a provider cannot see
 

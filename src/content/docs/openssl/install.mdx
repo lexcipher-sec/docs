@@ -52,7 +52,7 @@ lexcipher-<version>-linux-<arch>-<distro>.tar.gz
 
 ### Check what you downloaded
 
-Every file has a SHA-256 in `SHA256SUMS` and a build provenance attestation:
+Every file has a SHA-256 in `SHA256SUMS` and a build provenance attestation (see also [Verifying a download](/docs/operations/releases/#verifying-a-download)):
 
 ```sh
 sha256sum -c SHA256SUMS --ignore-missing
@@ -79,7 +79,7 @@ gh attestation verify lexcipher-<version>-1.x86_64.rpm -R lexcipher-sec/lexciphe
 The modules directory is the distribution's OpenSSL modules path (`/usr/lib64/ossl-modules/` on EL10).
 
 <Aside type="caution" title="Release builds accept only release-signed policies">
-A release provider only loads policies signed by the lexcipher-sec release key, whose public key is compiled in. To enforce **your own** policies, build from source with your own trust anchor:
+A release provider only loads policies signed by the lexcipher-sec release key, whose public key is compiled in. To enforce **your own** policies, build from source with your own trust anchor ([Release packages and your own key](/docs/policy/keys-and-trust-anchors/#release-packages-and-your-own-key)):
 
 ```sh
 lexcipherctl anchor my-policy-signing-key.pem > my-anchors.hex   # prints the hex line
@@ -93,9 +93,9 @@ Release builds have no test hooks: they read the policy only from `/etc/lexciphe
 
 <Steps>
 
-1. Write a policy, or start from `/usr/share/doc/lexcipher/examples/strict.yaml`. See [Policy](/docs/policy/).
+1. Write a policy, or start from `/usr/share/doc/lexcipher/examples/strict.yaml`. See [Writing a policy](/docs/policy/writing-a-policy/).
 
-2. Compile and sign it:
+2. Compile and sign it ([Compiling and signing](/docs/policy/compiling-and-signing/)):
 
    ```sh
    lexcipherctl build policy.yaml --out policy.bin --sign-key signing-key.pem
@@ -176,7 +176,7 @@ This needs Linux, Rust 1.88 or later, and OpenSSL 3.5 or later with headers (`op
 
 </Steps>
 
-`LEXCIPHER_TEST_POLICY_PATH` exists only in development builds (`--features dev`). A development build also accepts unsigned policies and a policy owned by the user running it, and prints every audit event to stderr (`lexcipher-audit: {…}`); a release build does none of these.
+`LEXCIPHER_TEST_POLICY_PATH` exists only in development builds (`--features dev`, [decision 0018](/docs/decisions/0018-dev-only-build-features/)). A development build also accepts unsigned policies and a policy owned by the user running it, and prints every audit event to stderr (`lexcipher-audit: {…}`); a release build does none of these.
 
 <Aside type="danger">
 Never use the `TEST-ONLY` keys, the `dev` feature or a development build on a real host.

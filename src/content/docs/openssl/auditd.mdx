@@ -15,6 +15,8 @@ Every process that uses OpenSSL sends one small JSON datagram per decision worth
 
 <AuditFlow />
 
+This page is the OpenSSL side. [Audit events in Operations](/docs/operations/audit-events/) covers both enforcers, and [Monitoring](/docs/operations/monitoring/) turns the metrics into alerts. Why datagrams on a local socket: [decision 0010](/docs/decisions/0010-audit-telemetry-transport/).
+
 ## When an event is sent
 
 | `decision` | Sent when | `rule` |
@@ -49,7 +51,7 @@ One JSON object per datagram, version `1`:
 | `op` | `load`, `keygen`, `sign`, `verify`, `derive`, `mac`, `encrypt`, `decrypt`, `tls-capability`, or the class for `audit_use` … |
 | `alg` | The algorithm's name |
 | `decision`, `rule` | See the table above |
-| `violation`, `observed`, `required` | When a rule was violated: `KeyTooSmall`, `KeyTooLarge`, `ExponentTooSmall`, `PaddingNotAllowed`, `DigestNotAllowed`, `AlgorithmAudited`, `CurveNotAllowed`, `IterationsTooLow`, `SaltTooShort`, `DigestTooWeak`, `KeyTooShort`, with the numbers it was judged on |
+| `violation`, `observed`, `required` | When a rule was violated: `KeyTooSmall`, `KeyTooLarge`, `ExponentTooSmall`, `PaddingNotAllowed`, `DigestNotAllowed`, `AlgorithmAudited`, `CurveNotAllowed`, `IterationsTooLow`, `SaltTooShort`, `DigestTooWeak`, `KeyTooShort`, with the numbers it was judged on ([Violations](/docs/policy/rules-reference/#violations)) |
 | `prov` | `"lexcipher-pkcs11"` when the key is in a PKCS#11 token; absent for software keys |
 | `exe` | The sending executable |
 
@@ -68,7 +70,7 @@ A refused start is reported as:
 - **Rate limit:** at most `audit.max_events_per_min` events per process per minute (default 600; `0` means no limit).
 - `audit.enabled: false` in the policy turns events off.
 
-Both settings live in the policy's `audit:` section (see [Policy](/docs/policy/)). Development builds also print every event to stderr as `lexcipher-audit: {…}`.
+Both settings live in the policy's `audit:` section (see [Rules reference: audit](/docs/policy/rules-reference/#audit)). Development builds also print every event to stderr as `lexcipher-audit: {…}`.
 
 ## lexcipher-auditd
 

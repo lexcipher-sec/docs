@@ -13,6 +13,8 @@ import ProviderLoad from '../../../components/diagrams/openssl/ProviderLoad.astr
 When in doubt, lexcipher says no. Without a valid policy a process gets no cryptography at all, never unchecked cryptography. When it says no, it says it through OpenSSL's own error queue, with the reason, the rule and the profile.
 </DeebSays>
 
+Why lexcipher fails closed, and why break-glass is a signed policy rather than a missing file: [decision 0009](/docs/decisions/0009-fail-closed-semantics/). How errors are raised: [decision 0019](/docs/decisions/0019-error-reporting/).
+
 lexcipher never invents a new kind of failure. Every refusal is a failure the application already has to handle: a fetch that returns nothing, an `init` or `sign` that returns 0, a configuration that does not load.
 
 ## Four ways to say no
@@ -53,7 +55,7 @@ The provider refuses to initialise, and logs `init_failed` to [lexcipher-auditd]
 | `signature algorithm None not accepted by this build` | An unsigned policy on a release build |
 | `signature verification failed` | Signed by a key that is not a compiled-in anchor, or modified after signing |
 | `reserved bytes not zero`, `invalid value in field …` | Corrupted (checked after the signature) |
-| `policy not yet valid (not_before)`, `policy expired (not_after)`, `policy has no not_after` | Outside the signed validity window |
+| `policy not yet valid (not_before)`, `policy expired (not_after)`, `policy has no not_after` | Outside the signed [validity window](/docs/policy/anti-rollback-and-expiry/#validity-window) |
 | `policy expects backend …, provider loaded …` | `backend` in `openssl.cnf` differs from the policy's |
 | `policy requires OpenSSL >= 3.5` | The running OpenSSL is older than the policy's `min_openssl` |
 | `built for OpenSSL 3.x, running on …` | The provider was built for another OpenSSL major version |
@@ -70,7 +72,7 @@ An expired policy stops every OpenSSL program on the host. Renew policies well b
 
 ## check-load
 
-`lexcipherctl check-load` runs **exactly** the release provider's file-loader checks (`O_NOFOLLOW`, regular file, root owner, not group- or world-writable, bounded read), the framing, the signature check against the compiled-in trust anchors, and the semantic checks (validity window, `min_openssl`), and prints the precise reason:
+`lexcipherctl check-load` runs **exactly** the release provider's file-loader checks (`O_NOFOLLOW`, regular file, root owner, not group- or world-writable, bounded read), the framing, the signature check against the compiled-in trust anchors, and the semantic checks (validity window, `min_openssl`), and prints the precise reason (also in [Compiling and signing](/docs/policy/compiling-and-signing/#check-load)):
 
 ```sh
 lexcipherctl check-load [policy.bin] [--anchors FILE | --key PEM] [--allow-unsigned]

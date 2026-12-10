@@ -20,14 +20,22 @@ The command-line and TLS examples use a policy like `examples/strict.yaml` (deny
 
 ```sh
 echo hi | openssl dgst -sha256                                   # allowed
+echo hi | openssl dgst -sha384                                   # allowed
+echo hi | openssl dgst -sha3-256                                 # allowed
+echo hi | openssl dgst -sha1                                     # audit: works, and an audit_use event is sent
 echo hi | openssl dgst -md5                                      # denied: MD5 is absent from the tables
 echo hi | openssl enc -des-ede3-cbc -pass pass:x -pbkdf2         # denied: 3DES is not allowed
+echo hi | openssl enc -aes-128-ecb -K 00112233445566778899aabbccddeeff   # denied: no ECB mode is allowed
+echo hi | openssl enc -aes-256-ctr -K $(openssl rand -hex 32) -iv $(openssl rand -hex 16)   # allowed
 openssl list -cipher-algorithms | grep -i AES-256-GCM            # listed: allowed algorithms are visible
+openssl rand -hex 32                                             # allowed (CTR-DRBG)
 
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048     # denied: rsa.keygen min_bits 3072
 openssl genpkey -algorithm RSA                                   # denied too: no bits means OpenSSL's 2048
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072     # allowed
 openssl genpkey -algorithm RSA-PSS -pkeyopt rsa_keygen_bits:2048 # denied
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384   # allowed
+openssl genpkey -algorithm ML-KEM-768                            # allowed: post-quantum KEM
 
 openssl list -providers                                          # lexcipher and its guard, no default
 ```
@@ -38,7 +46,48 @@ A refused key generation prints OpenSSL's error with lexcipher's reason:
 … lexcipher: RSA keygen denied: KeyTooSmall (observed 2048, required 3072) [rule rsa.keygen, profile example-strict]
 ```
 
-### Finite-field DH
+#### With the guard: the usual bypasses
+
+With [the guard](/docs/openssl/guard/) enabled, the two quickest ways around a provider both fail:
+
+```sh
+OPENSSL_CONF=/dev/null openssl dgst -md5 <<< hi    # denied: OPENSSL_CONF is pinned to the lexcipher config
+openssl dgst -provider default -md5 <<< hi         # denied: loading `default` is refused
+```
+
+### Checking a host in one go
+
+A small script that runs each command and compares the exit code with what the policy should do is a quick acceptance test after `apply`:
+
+```bash
+#!/usr/bin/env bash
+pass=0 fail=0
+check() {  # check ok|fail "description" command...
+  local want=$1 desc=$2; shift 2
+  "$@" >/dev/null 2>&1; local rc=$?
+  if { [ "$want" = ok ] && [ $rc -eq 0 ]; } || { [ "$want" = fail ] && [ $rc -ne 0 ]; }; then
+    printf '  [PASS] %-50s (rc=%d)\n' "$desc" "$rc"; pass=$((pass + 1))
+  else
+    printf '  [FAIL] %-50s (want=%s, rc=%d)\n' "$desc" "$want" "$rc"; fail=$((fail + 1))
+  fi
+}
+lexcipherctl status; lexcipherctl guard status; openssl list -providers
+check ok   "SHA-256 digest"                 sh -c 'echo hello | openssl dgst -sha256'
+check ok   "SHA-1 digest (audit)"           sh -c 'echo hello | openssl dgst -sha1'
+check fail "MD5 digest"                     sh -c 'echo hello | openssl dgst -md5'
+check fail "AES-128-ECB"                    sh -c 'echo hello | openssl enc -aes-128-ecb -K 00112233445566778899aabbccddeeff'
+check ok   "RSA-3072 keygen"                openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out /tmp/k.pem
+check fail "RSA-2048 keygen"                openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /tmp/k.pem
+check ok   "ML-KEM-768 keygen"              openssl genpkey -algorithm ML-KEM-768 -out /tmp/k.pem
+check fail "bypass: OPENSSL_CONF=/dev/null" sh -c 'OPENSSL_CONF=/dev/null openssl dgst -md5 <<< hi'
+check fail "bypass: -provider default"      sh -c 'openssl dgst -provider default -md5 <<< hi'
+rm -f /tmp/k.pem
+echo "$pass passed, $fail failed"; [ "$fail" -eq 0 ]
+```
+
+Adjust the `ok` and `fail` lines to your own policy. With `strict.yaml` and the guard enabled, every line above passes.
+
+## Finite-field DH
 
 With a `dh` rule (for example `dh.keygen: { min_bits: 3072, mode: enforce }`):
 

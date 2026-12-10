@@ -19,6 +19,8 @@ sudo lexcipherctl rollback [--root DIR]
 lexcipherctl status [--root DIR]
 ```
 
+This page is the host side of [Delivering a policy](/docs/policy/delivery/); the design is [decision 0028](/docs/decisions/0028-phase1-apply-generators-auditd/).
+
 `apply` takes **both** the YAML and the signed `policy.bin`: the YAML is needed to generate the OpenSSL and crypto-policies configuration, the signed file is what the provider reads. The YAML is fully validated (as by `lexcipherctl validate`) before anything else happens.
 
 ## What apply does
@@ -35,7 +37,7 @@ lexcipherctl status [--root DIR]
 
    An unsigned policy is refused unless `--allow-unsigned` is given (for development hosts; release providers refuse unsigned policies anyway).
 
-2. **Epochs only go up.** The new epoch must be higher than the installed one. The same epoch with the same bytes is not an error (`profile … epoch … is already installed`); anything else is refused:
+2. **Epochs only go up.** The new epoch must be higher than the installed one ([Anti-rollback and expiry](/docs/policy/anti-rollback-and-expiry/#epoch), [decision 0014](/docs/decisions/0014-anti-rollback-and-expiry/)). The same epoch with the same bytes is not an error (`profile … epoch … is already installed`); anything else is refused:
 
    ```text
    installed policy is example-strict epoch 4; refusing epoch 3 (epochs only go up — use `lexcipherctl rollback` to return to the previous one)
@@ -133,7 +135,7 @@ lexcipherctl: --root is not /: smoke test skipped
 
 ## Upgrading across a format change
 
-The `policy.bin` format has a version. A runtime refuses a policy of another format version, so a new rule is never silently ignored (fail closed). The current format is **v4** (it added the `dh` rules). When a release changes the format:
+The `policy.bin` format has a version ([The binary format: versions](/docs/policy/binary-format/#versions); release notes in [Releases and upgrades](/docs/operations/releases/#upgrading)). A runtime refuses a policy of another format version, so a new rule is never silently ignored (fail closed). The current format is **v4** (it added the `dh` rules). When a release changes the format:
 
 <Steps>
 
