@@ -1,0 +1,48 @@
+---
+title: About these docs
+description: How these docs are organised, where every statement comes from, and how to improve them.
+sidebar:
+  order: 2
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="Meet Deeb">
+I'm Deeb (ديب), the lexcipher wolf. The owl writes the law, the cat measures every change, and I keep the gate and explain it. When you see a note from me, it is the short version of the page.
+</DeebSays>
+
+## What you will find here
+
+- **Start here.** What lexcipher is and the ideas everything else uses.
+- **The policy.** How to write one, sign it and deliver it.
+- **lexcipher-openssl and lexcipher-java.** How each enforcer works, how to install and run it, and how to read what it reports.
+- **Decisions.** One page for every design decision: the problem, the options weighed, what was chosen, and what it costs.
+- **Testing.** How every pull request is tested and measured.
+
+## Where the statements come from
+
+Every statement in these docs comes from the code, a README, a changelog, a pull request or a decision record of the lexcipher-sec repositories, and links to it. Every number links to the measurement it came from, usually a [bisbis](https://github.com/lexcipher-sec/bisbis) run on a pull request.
+
+When the code and these docs disagree, the code is right and these docs have a bug: please [open an issue](https://github.com/lexcipher-sec/docs/issues).
+
+## Diagrams
+
+Diagrams are drawn by hand in the style of the lexcipher drawings: ink on paper, blue for components, orange for what you write or deliver, and three colours for the three decisions.
+
+| Colour | Means |
+|---|---|
+| <span style="color:#047857;font-weight:700">green</span> | allow |
+| <span style="color:#B45309;font-weight:700">amber</span> | audit |
+| <span style="color:#B91C1C;font-weight:700">red</span> | deny, or fail closed |
+
+## Improving them
+
+The docs are an [Astro Starlight](https://starlight.astro.build) site in [lexcipher-sec/docs](https://github.com/lexcipher-sec/docs), published on GitHub Pages from `main`. Every page has an **Edit page** link.
+
+```sh
+git clone https://github.com/lexcipher-sec/docs && cd docs
+npm ci
+npm run dev        # http://localhost:4321/docs/
+```
+
+A pull request builds the whole site, and the build fails on a broken internal link or anchor.

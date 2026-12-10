@@ -1,0 +1,20 @@
+---
+/**
+ * A note from Deeb, the lexcipher wolf: a summary, a tip or a warning in plain words.
+ *   <DeebSays title="Deeb's summary">…</DeebSays>
+ */
+import deeb from '../assets/deeb.svg';
+
+interface Props {
+  title?: string;
+}
+const { title = 'Deeb says' } = Astro.props;
+---
+
+<aside class="lx-deeb" aria-label={title}>
+  <img src={deeb.src} width="58" height="65" alt="" />
+  <div class="lx-deeb-body">
+    <span class="lx-deeb-title">{title}</span>
+    <slot />
+  </div>
+</aside>
