@@ -28,38 +28,38 @@
 
     <text x="74" y="53" class="hs-t" text-anchor="middle">ENTER</text>
     <text x="126" y="53" class="hs-lbl">at entry</text>
-    <text x="36" y="98" class="hs-c">void init(Key key) {</text>
+    <text x="36" y="98" class="hs-c">void init(Key key) &#123;</text>
     <text x="36" y="120" class="hs-add">  Hooks.macInit(this, key);</text>
     <text x="36" y="142" class="hs-c">  … original body …</text>
-    <text x="36" y="164" class="hs-c">}</text>
+    <text x="36" y="164" class="hs-c">&#125;</text>
     <text x="36" y="206" class="hs-lbl">getInstance, service,</text>
     <text x="36" y="224" class="hs-lbl">cipherInit, signatureInit,</text>
     <text x="36" y="242" class="hs-lbl">macInit, bcConstraints …</text>
 
     <text x="339" y="53" class="hs-t" text-anchor="middle">EXIT</text>
     <text x="384" y="53" class="hs-lbl">before each return</text>
-    <text x="308" y="98" class="hs-c">KeyPair generateKeyPair() {</text>
+    <text x="308" y="98" class="hs-c">KeyPair generateKeyPair() &#123;</text>
     <text x="308" y="120" class="hs-c">  … original body …</text>
     <text x="308" y="142" class="hs-add">  Hooks.keyPair(kp);</text>
     <text x="308" y="164" class="hs-c">  return kp;</text>
-    <text x="308" y="186" class="hs-c">}</text>
+    <text x="308" y="186" class="hs-c">&#125;</text>
     <text x="308" y="206" class="hs-lbl">keyPair, spi (constructors),</text>
     <text x="308" y="224" class="hs-lbl">certPathValidated,</text>
     <text x="308" y="242" class="hs-lbl">bcPrimitive, tls* …</text>
 
     <text x="626" y="53" class="hs-t" text-anchor="middle">REWRITE</text>
     <text x="684" y="53" class="hs-lbl">replaces an arg</text>
-    <text x="580" y="98" class="hs-c">setEnabledCipherSuites(s) {</text>
+    <text x="580" y="98" class="hs-c">setEnabledCipherSuites(s) &#123;</text>
     <text x="580" y="120" class="hs-add">  s = Hooks.tlsSuites(s);</text>
     <text x="580" y="142" class="hs-c">  … original body …</text>
-    <text x="580" y="164" class="hs-c">}</text>
+    <text x="580" y="164" class="hs-c">&#125;</text>
     <text x="580" y="206" class="hs-lbl">tlsSuites (drops denied</text>
     <text x="580" y="224" class="hs-lbl">suites), upgradeSize,</text>
     <text x="580" y="242" class="hs-lbl">upgradeSpec, bcUpgrade</text>
 
     <text x="888" y="53" class="hs-t" text-anchor="middle">GUARD</text>
     <text x="936" y="53" class="hs-lbl">every exit</text>
-    <text x="852" y="98" class="hs-c">doFinal(out, off) {</text>
+    <text x="852" y="98" class="hs-c">doFinal(out, off) &#123;</text>
     <text x="852" y="120" class="hs-add">  Hooks.enterChaChaPoly();</text>
     <text x="852" y="142" class="hs-c">  … original body …</text>
     <text x="852" y="164" class="hs-add">  exitChaChaPoly() on return</text>
