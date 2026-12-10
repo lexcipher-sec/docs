@@ -1,0 +1,88 @@
+---
+title: What is checked
+description: 'Every class and method the agent hooks, what each hook checks, and why it sits there.'
+sidebar:
+  order: 4
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+The hooks sit at **choke points**: places that every path to an algorithm passes through, whatever
+provider or API the application uses. A name is checked when it is chosen; a key is checked when it
+is used. This page lists every hook, from `Weaver.hooks` in the agent's source.
+</DeebSays>
+
+## Choosing an algorithm
+
+| Hook | Where | Why there |
+|---|---|---|
+| `service` | `Provider$Service.newInstance` | Every provider's implementation is created here, for every JCA engine, including `Signature` and `Cipher` objects whose provider is chosen late. |
+| `getInstance` | the static `getInstance(name, …)` of `MessageDigest`, `Signature`, `KeyPairGenerator`, `Cipher`, `Mac`, `KeyAgreement`, `SecretKeyFactory`, `KeyGenerator`, `KEM`, `KDF` | `Signature`, `Mac` and `KeyAgreement` may delay choosing a provider until `init`. The name is decided here, at the call the application made. For `Cipher`, the whole transformation (mode and padding) is decided. |
+| `spi` | the constructors of `MessageDigestSpi`, `CipherSpi`, `SignatureSpi`, `MacSpi`, `KeyAgreementSpi`, `KeyPairGeneratorSpi`, `KeyGeneratorSpi`, `SecretKeyFactorySpi`, `KDFSpi`, and of every `KEMSpi` implementation | Catches code that builds an SPI class directly, with `new` or by reflection, without going through a service. Every implementation's constructor runs its base class's. `KEMSpi` is an interface, so its implementations are hooked instead. |
+| `sslContext` | `SSLContext.getInstance(protocol)` | The protocol version the application asks for. |
+| `providersChanged` | `Security.addProvider`, `insertProviderAt`, `removeProvider` | Not a check: a provider change makes every [remembered allow](/docs/java/performance/#remembered-allows) be decided again. |
+
+## Keys and parameters
+
+| Hook | Where | What is checked |
+|---|---|---|
+| `cipherInit`, `cipherInitNoParams`, `cipherInitParams` | every `Cipher.init` overload | The key size and the mode actually used (`getInstance("AES")` means ECB); RSA key, padding and purpose for asymmetric ciphers; PBE iterations and salt from `PBEParameterSpec` or `AlgorithmParameters`. |
+| `signatureInit` | `Signature.initSign` / `initVerify` | RSA modulus and exponent, EC curve, and the digest in the algorithm name (`SHA384withECDSA` gives SHA-384). |
+| `signatureSetParameter`, `signatureUse` | `Signature.setParameter`, `update` / `sign` / `verify` | `RSASSA-PSS`: the digest comes from the PSS parameters, which may be set after `init`. |
+| `macInit` | `Mac.init` | HMAC digest and key length. |
+| `agreementInit` | `KeyAgreement.init` | EC curve; finite-field DH prime size against `dh.keyexch`. |
+| `secretKeyFactory` | `SecretKeyFactory.generateSecret` | PBKDF2 iterations, salt length and PRF. |
+| `keyPair` | `generateKeyPair()` of every concrete `KeyPairGeneratorSpi` | The key that was really generated: RSA size and exponent, EC curve, DH prime size. |
+| `upgradeSize`, `upgradeSpec` | `KeyPairGeneratorSpi.initialize(int, …)` and `initialize(AlgorithmParameterSpec, …)` | [RSA upgrade](/docs/java/keys/#rsa-upgrade): a request below the enforced minimum is raised to it. |
+
+## TLS
+
+| Hook | Where | What it does |
+|---|---|---|
+| `tlsSuites` | `setEnabledCipherSuites` on every concrete `SSLSocket`, `SSLServerSocket` and `SSLEngine`; `SSLParameters.setCipherSuites` | Each suite is decided by its parts (key exchange, signature, cipher, MAC). Denied suites are **removed** from the list, audited ones stay and are reported. If none is left, the call fails with `IllegalArgumentException: lexcipher: no cipher suite allowed by policy (…)`. |
+| `tlsSocketHandshaked` | `SSLSocket.startHandshake` (every overload) | After the handshake, the negotiated suite is reported if the policy audits or denies it. Report only. |
+| `tlsEngineResult` | `SSLEngine.wrap` / `unwrap` | The same, when an engine's handshake finishes. |
+
+The JDK's default suites, protocol versions, groups and signature schemes are governed by
+[Layer 1](/docs/java/layer1/), not by these hooks.
+
+## Certificate chains
+
+| Hook | Where | What is checked |
+|---|---|---|
+| `certPathValidated` | `CertPathValidator.validate` | After a successful validation, every certificate of the path against `x509.chain_signature`. |
+| `certPathBuilt` | `CertPathBuilder.build` | The same, for the path that was built. |
+
+JSSE's PKIX trust manager uses one or the other, so TLS chains are covered. See
+[Keys and randomness](/docs/java/keys/#certificate-chains).
+
+## Bouncy Castle
+
+Bouncy Castle is matched by the end of its class names, so any package works, shaded copies
+included.
+
+| Hook | Where | What is checked |
+|---|---|---|
+| `bcConstraints` | `*.crypto.CryptoServicesRegistrar.checkConstraints` | Bouncy Castle reports every service itself, with its name, purpose and security strength. |
+| `bcPrimitive` | constructors of digests in `*.crypto.digests.*`; `init` of ciphers in `*.crypto.engines.*` and of MACs in `*.crypto.macs.*` | Direct use of the lightweight API (`new SHA1Digest()`), including primitives that never report to `checkConstraints`. |
+| `bcHmac` | `*.crypto.macs.HMac.init` | HMAC key length: BC's `HMac` reports only its digest. |
+| `bcPbe` | `*.crypto.PBEParametersGenerator.init` | PBKDF2 (`PKCS5S2ParametersGenerator`): iterations, salt length and PRF digest. |
+| `bcKeyPair`, `bcUpgrade` | `*.crypto.generators.RSAKeyPairGenerator` and `ECKeyPairGenerator` | The generated key, and RSA upgrade on `init`. |
+| guard | `*.crypto.modes.ChaCha20Poly1305` `init`, `doFinal`, `reset` | Marks the inner Poly1305 as part of the AEAD, so it is not decided as a standalone MAC. |
+
+More in [Bouncy Castle](/docs/java/bouncy-castle/).
+
+## Randomness
+
+`SecureRandom` has no hook of its own: `SecureRandom.getInstance(...)` and `new SecureRandom()`
+both create a service through `Provider$Service.newInstance`, where `service` decides it against
+the policy's `rand` table. See [Keys and randomness](/docs/java/keys/#securerandom).
+
+<Aside type="note" title="How classes are matched">
+Most classes are hooked by name (the table rows naming a JDK class). The others are matched by
+what they extend or implement: SSL sockets, server sockets and engines, key-pair-generator SPIs,
+KEM SPIs, and Bouncy Castle digests, ciphers and MACs. The weaver reads that from the class
+file's header. See [The weaver](/docs/java/weaver/).
+</Aside>

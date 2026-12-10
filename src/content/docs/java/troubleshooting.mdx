@@ -1,0 +1,111 @@
+---
+title: Troubleshooting
+description: 'The messages lexcipher-java prints, what each one means, and what to do.'
+sidebar:
+  order: 14
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Start with `lexcipher-java status`: it says whether the library loaded, whether the policy is
+valid, and why not. Every refusal starts with `lexcipher:` and names the rule that refused.
+</DeebSays>
+
+## First checks
+
+<Steps>
+
+1. **Is the policy valid?**
+
+   ```sh
+   lexcipher-java status
+   ```
+
+   Exit status 0 means the library loaded and the policy is valid; 1 means it did not, with the
+   reason.
+
+2. **Is the file acceptable to the loader?**
+
+   ```sh
+   stat -c '%u:%g %a %F' /etc/lexcipher/policy.bin   # want: 0:<any> 644 regular file (or 444)
+   ```
+
+3. **What does the policy say about this algorithm?**
+
+   ```sh
+   lexcipher-java check Cipher AES/CBC/PKCS5Padding
+   lexcipher-java check rsa 2048 KEYGEN
+   ```
+
+4. **What is the application doing?** Run it with `-Dlexcipher.log=true`: every audit and deny
+   decision is printed to stderr, plus the agent's install time.
+
+</Steps>
+
+## Start-up messages
+
+| Message on stderr | Meaning | What to do |
+|---|---|---|
+| `lexcipher: no valid policy, application crypto calls will be refused: <reason>` | The library did not load, or the policy did not load or verify. The JVM runs; every application crypto call is refused. | Read the reason; see the tables below. |
+| `liblexcipher_jni.so not found in /usr/lib64/lexcipher/liblexcipher_jni.so, /usr/lib/lexcipher/liblexcipher_jni.so` | No library in the default places. | Install the package, or pass `-Dlexcipher.native=/path/liblexcipher_jni.so`. |
+| `… (install Alpine's libgcc package: apk add libgcc)` | The musl build needs `libgcc`. | `apk add libgcc`. |
+| `… (this system uses musl libc: install the lexcipher-java apk or the linux-musl tarball, not the glibc build)` | A glibc build on Alpine. | Use the APK or the `linux-musl` tarball. |
+| `… (this library needs glibc 2.34 or later: EL9, Debian 12, Ubuntu 22.04 or newer)` | The base image is too old. | Use a newer base image. |
+| `policy path "<path>" must be a file below /etc/lexcipher/` | `-Dlexcipher.policy` points elsewhere. | Put the policy below `/etc/lexcipher/`. |
+| `lexcipher: could not hook <class>, application crypto calls will be refused: <error>` | The weaver could not change a JDK class that has hooks. | Report it, with the Java version and the error. Until then the agent fails closed on that JVM. |
+| `lexcipher: could not hook <classes>; application crypto calls will be refused` | After install, a JCA class hooked by name was not changed. | As above. |
+| `lexcipher: -Dlexcipher.securerandom=<value> is neither audit nor enforce; enforcing` | A typo in the option. | Use `audit` or `enforce`. |
+
+## Policy file refused
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Too many levels of symbolic links` / `ELOOP` | The path is a symlink, for example a directory-mounted `ConfigMap` or `Secret`. | Mount with `subPath`, or copy the file in at image build. |
+| `must be owned by root (uid 1001)` | The file was copied by a non-root process. | Put it in the image, or use a `Secret`. |
+| `must be owned by root (uid 65534)` | A Pod with user namespaces, without idmapped mounts. | Put it in the image. |
+| `is group/world writable (mode 660)` | A writable volume or `defaultMode`. | `defaultMode: 0444`, or `chmod 0644`. |
+
+Signature, expiry and format errors also appear here, as reported by the policy format. A policy
+signed with a key the library does not trust is refused: release builds trust only the
+lexcipher-sec release key. More on [Containers and Kubernetes](/docs/java/containers/).
+
+## A call is refused
+
+| Exception message | Meaning |
+|---|---|
+| `lexcipher: <name> denied by policy (table)` | The algorithm is denied in the policy's tables. |
+| `lexcipher: <name> denied by policy (<rule>: <kind>, observed <x>, required <y>)` | A rule refused the key or parameters, for example `rsa.keygen` with the key size observed and the minimum required. |
+| `lexcipher: <part> denied by policy (table); <part> audited (table)` | A compound name: every part that is not plainly allowed is listed, denied parts first. |
+| `lexcipher: no valid lexcipher policy: <reason>` | There is no valid policy, so everything is refused. Fix the policy first. |
+| `lexcipher: no cipher suite allowed by policy (…)` | `setEnabledCipherSuites` was given only denied suites. |
+| `Usage constraint TLSServer check failed: SHA256 used with certificate: …` | Not lexcipher's message: Layer 1 made the JDK refuse a certificate chain signed with a digest outside `x509.chain_signature`. |
+
+The exception type is the one the API declares for that call (`NoSuchAlgorithmException`,
+`InvalidKeyException`, …); see the [list](/docs/java/how-it-works/#which-exception-a-refusal-throws).
+
+## Common situations
+
+**The application expects RSA-2048 keys but gets RSA-3072.** That is [RSA upgrade](/docs/java/keys/#rsa-upgrade):
+the policy enforces a 3072-bit minimum. Turn it off with `-Dlexcipher.rsa.upgrade=false` if you
+would rather have the request fail.
+
+**`SHA1PRNG` shows up in the audit events.** Libraries ask for it by name. By default it is only
+reported; once you have checked who uses it, `-Dlexcipher.securerandom=enforce` refuses it. See
+[SecureRandom](/docs/java/keys/#securerandom).
+
+**A JDK TLS handshake is not reported.** The JDK's own TLS is exempt from the hooks and governed by
+[Layer 1](/docs/java/layer1/), which cannot audit. Only cipher suites the application enables
+itself, and the negotiated suite, are reported.
+
+**The JVM prints "Sharing is only supported for boot loader classes …".** Appending the agent to
+the boot class path disables class-data sharing for application classes, and Java 9+ says so once.
+It is harmless.
+
+**A policy change has no effect.** The policy is read once, when the JVM starts. Restart it.
+
+<Aside type="note">
+`-Dlexcipher.debug=true` also reports non-JDK classes the weaver could not change (for example a
+damaged Bouncy Castle copy). JDK classes are always reported.
+</Aside>

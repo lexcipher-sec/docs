@@ -1,0 +1,152 @@
+---
+title: How it works
+description: 'Start-up, the path of one checked call, the JDK-internal exemption and failing closed.'
+sidebar:
+  order: 3
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import StartupTimeline from '../../../components/diagrams/java/StartupTimeline.astro';
+import CallPath from '../../../components/diagrams/java/CallPath.astro';
+
+<DeebSays title="In short">
+At start-up the agent loads the native engine, verifies the policy and adds small static calls to
+the JDK and Bouncy Castle classes where algorithms are chosen and keyed. At run time each call
+asks one question, *does the policy allow this?*, and the answer is usually already cached.
+</DeebSays>
+
+## The principle: decide, don't implement
+
+lexcipher sits at the points where an algorithm is **chosen** and where it is **keyed**:
+
+```java
+Cipher c = Cipher.getInstance("DESede/CBC/PKCS5Padding");   // chosen here: which algorithm?
+c.init(Cipher.ENCRYPT_MODE, key);                           // keyed here: which key size?
+```
+
+Every algorithm still runs in the JDK's providers (SunJCE, SunEC, SunRsaSign, …) or in Bouncy
+Castle, exactly as before. Java does not use OpenSSL, so the OpenSSL provider never sees these
+calls. The policy is the same; only the place where it is enforced differs.
+
+## Three pieces
+
+| Piece | Role |
+|---|---|
+| `lexcipher-agent.jar` | A Java agent (`-javaagent:`, Java 8+) built on ASM. It adds calls to `Hooks` in the JDK and Bouncy Castle classes where algorithms are chosen and keyed. |
+| `liblexcipher_jni.so` | Rust. Loads and verifies `policy.bin` with `lexcipher-format`, maps the Java name onto the registry and returns allow, audit or deny. Sends audit events to `lexcipher-auditd`. See [The native engine](/docs/java/engine/). |
+| `policy.bin` | The same signed file the OpenSSL provider reads. |
+
+## Start-up
+
+`premain` appends the agent jar to the **boot class path**, then runs `Installer.install` from
+there. Code that the agent adds to `java.base`, and to any class loader's copy of Bouncy Castle,
+can then reach one shared `Hooks` class.
+
+<StartupTimeline />
+
+1. **Boot class path.** The jar is appended, and the installer is loaded from it.
+2. **Agent arguments** become `lexcipher.*` system properties (a `-D` flag wins). The options
+   `log`, `rsa.upgrade` and `securerandom` are read.
+3. **Java 9+: open `java.lang`** to the agent's module, so the library is loaded on behalf of
+   `java.base`. Java 24+ warns about native access from unnamed modules (JEP 472), and an agent
+   cannot use the `Enable-Native-Access` manifest attribute. Granting native access to every
+   unnamed module would also grant it to the application.
+4. **Native library and policy.** `liblexcipher_jni.so` is loaded and the policy is read and
+   verified. If either fails, the reason is kept as the *policy error*:
+   `lexcipher: no valid policy, application crypto calls will be refused: <reason>` on stderr.
+5. **Layer 1.** JVM security and system properties are derived from the policy, so the JDK's own
+   TLS and certificate path validation follow it natively. See [Layer 1](/docs/java/layer1/).
+6. **Preload** the JCA classes that are hooked by name (`Cipher`, `Mac`, `Signature`,
+   `MessageDigest`, `KeyPairGenerator`, `SSLContext`, `CertPathValidator`, …), so they are
+   retransformed now rather than missed.
+7. **Java 9+: every boot-layer module reads the agent's module** (`redefineModule`). Code inlined
+   into `java.base`, `jdk.crypto.ec` or an application module with Bouncy Castle can then call
+   `Hooks`.
+8. **Weave.** ASM is warmed up on a class made in memory, the transformer is added, and every
+   class already loaded that has hooks is retransformed in one call per pass (up to eight passes,
+   for classes loaded while retransforming). See [The weaver](/docs/java/weaver/).
+9. **Check.** Every JCA class hooked by name that this JVM has must have been changed. If one was
+   not, the agent sets the policy error, and stderr says
+   `lexcipher: could not hook <classes>; application crypto calls will be refused`.
+
+If installing throws, the agent's exception propagates and **the JVM does not start**. On Java 9+,
+the module calls are made by a small class compiled for Java 9 (`Modules9`). The rest of the agent
+is compiled for Java 8, and making the same calls through reflection generated a method handle
+form at start-up.
+
+## One checked call
+
+<CallPath />
+
+Each hook collects the facts (algorithm name, key size, curve, iterations) and calls
+`Hooks.enforce`:
+
+- **No valid policy:** the answer is deny, with the policy error as the message.
+- **Cached:** answers depend only on the policy, which is read once, so they are kept per question.
+  The hottest shapes have their own maps: JCA lookups by type and name, `Cipher.init` with 128-,
+  192- and 256-bit keys, and HMAC keys by length. Everything else is cached by the full query.
+- **Not cached:** one JNI call to `liblexcipher_jni.so`, which answers `null` (allow), `A…`
+  (audit) or `D…` (deny) with the message.
+- **Allow:** return. On the cached path this allocates nothing.
+- **Audit or deny:** if the caller is the JDK itself, the call is exempt (below). Otherwise an
+  audit event is sent, deduplicated over the policy's window. On deny, the hook throws the
+  exception that the hooked method declares.
+
+Some hooks also **remember** an allow at the call site, so a repeated `MessageDigest.getInstance`
+skips even the cache lookup. See [Performance](/docs/java/performance/#remembered-allows).
+
+### Which exception a refusal throws
+
+A refusal is always an exception the application already handles for that call:
+
+| Where | Exception |
+|---|---|
+| `getInstance`, `Provider.Service.newInstance`, `SSLContext.getInstance` | `NoSuchAlgorithmException` |
+| `Cipher.init`, `Signature.initSign` / `initVerify`, `Mac.init`, `KeyAgreement.init` | `InvalidKeyException` |
+| PBE parameters at `Cipher.init` | `InvalidAlgorithmParameterException` |
+| `SecretKeyFactory.generateSecret(PBEKeySpec)` | `InvalidKeySpecException` |
+| `KeyPairGenerator.generateKeyPair` | `ProviderException` |
+| `Signature.update` / `sign` / `verify` (RSASSA-PSS parameters) | `SignatureException` |
+| An SPI class built directly (`new`, reflection) | `SecurityException` |
+| `CertPathValidator.validate` / `CertPathBuilder.build` | `CertPathValidatorException` / `CertPathBuilderException` |
+| Bouncy Castle | Bouncy Castle's own `CryptoServiceConstraintsException` (from the same copy of BC, shaded or not) |
+| `setEnabledCipherSuites` with only denied suites | `IllegalArgumentException` |
+
+## JDK-internal calls are exempt
+
+The JDK uses cryptography for its own work: TLS handshakes, its `SecureRandom`, JAR signature
+verification. Refusing those would break the JVM, and Layer 1 already governs them through the
+JDK's own settings. So when an answer is audit or deny, the hook looks at the stack:
+
+- Frames that belong to the crypto API or its plumbing are skipped: `java.security.*`,
+  `javax.crypto.*`, `javax.net.ssl.*`, `sun.security.jca.*`, the XML signature packages,
+  reflection and the agent itself.
+- If the first frame left is in `sun.*`, `jdk.*`, `com.sun.*` or `java.util.jar.*` **and** belongs
+  to the JDK, the call is not checked.
+
+On Java 9+, *belongs to the JDK* means loaded by the boot or platform class loader, from a
+`java.*` or `jdk.*` module. Third-party libraries that happen to live in `com.sun.*` on the class
+path (such as `com.sun.mail.*`) and classes added with `-Xbootclasspath/a:` are governed as
+application code. On Java 8 there are no modules, so the class is resolved through the extension
+class loader instead.
+
+The one exception is `x509.chain_signature`: certificate-path validation is checked whoever calls
+it, because TLS is what that rule is for. See [Keys and randomness](/docs/java/keys/#certificate-chains).
+
+## Failing closed
+
+| What went wrong | What happens |
+|---|---|
+| `liblexcipher_jni.so` not found or does not load | Every application crypto call is refused. stderr gives the reason and a hint (wrong libc build, missing `libgcc`, glibc too old). |
+| `policy.bin` missing, not root-owned, a symlink, writable by group or others, badly signed, expired | Every application crypto call is refused. stderr gives the reason. |
+| A JDK class that has hooks could not be changed (at install or when loaded later) | Every application crypto call is refused. stderr names the class and the error. |
+| The agent itself cannot install | The JVM does not start. |
+
+In the first three cases the JVM still runs, so the application can report its health. Without a
+valid policy, the JDK's `SecureRandom` keeps working, so the JVM's own TLS and key generation are
+not broken. Bouncy Castle's DRBGs are refused like every other Bouncy Castle service.
+
+<Aside type="caution">
+The policy is read once per JVM, when it starts. A new policy takes effect at the next start.
+</Aside>

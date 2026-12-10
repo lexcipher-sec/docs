@@ -1,0 +1,101 @@
+---
+title: Layer 1
+description: 'The JVM security settings the agent derives from the policy, so the JDK''s own TLS and certificate path validation follow it.'
+sidebar:
+  order: 8
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+The JDK's own TLS, certificate checks and key-size defaults are exempt from the hooks, so they
+are governed another way: at start-up the agent turns the policy into the JDK's own security
+properties. That is Layer 1. The JDK cannot audit, so only denials and enforced rules go there.
+</DeebSays>
+
+## Why a second layer
+
+The hooks exempt calls made by the JDK itself ([why](/docs/java/how-it-works/#jdk-internal-calls-are-exempt)).
+A TLS handshake runs inside JSSE, so it would never be checked. The JDK already has settings for
+exactly this (`jdk.tls.disabledAlgorithms` and friends), so the agent writes the policy into
+them, once, before the application starts (`native/src/layer1.rs`).
+
+Bouncy Castle's TLS (BCJSSE) reads the same JDK properties, so Layer 1 applies to it too.
+
+## How each setting is applied
+
+The native library returns one line per setting, with a kind:
+
+| Kind | Applied to | How |
+|---|---|---|
+| `S` | a security property | **appended** to the current value, never replacing it |
+| `P` | a system property | the policy's list, **intersected** with a value the application already set (the policy's list if nothing is left) |
+| `D` | a system property | set only if the application did not set it |
+| `E` | a security property | set only if it is empty |
+
+## The settings
+
+| Property | Kind | From the policy |
+|---|---|---|
+| `jdk.tls.disabledAlgorithms` | `S` | denied digests, ciphers and signatures; `RSA keySize < N` from enforced `rsa.verify`; protocol versions below the enforced minimum; `DHE` handling (below); the `TLS_RSA_WITH_*` suites when RSA key transport is denied |
+| `jdk.certpath.disabledAlgorithms` | `S` | the same denied digests, signatures and RSA minimum, plus the `x509.chain_signature` entries scoped to TLS (`SHA256 usage TLSServer TLSClient`) |
+| `jdk.tls.namedGroups` | `P` | the enforced `tls.groups` |
+| `jdk.tls.client.SignatureSchemes`, `jdk.tls.server.SignatureSchemes` | `P` | the enforced `tls.signature_algorithms` |
+| `jdk.tls.client.protocols`, `jdk.tls.server.protocols` | `P` | `TLSv1.3,TLSv1.2` for a TLS 1.2 minimum, `TLSv1.3` for a TLS 1.3 minimum |
+| `jdk.security.defaultKeySize` | `D` | `RSA:<min>,RSASSA-PSS:<min>` from `rsa.keygen` (when the rule is not `off`) |
+| `jdk.tls.ephemeralDHKeySize` | `D` | the DHE floor (below) |
+| `securerandom.drbg.config` | `E` | an allowed DRBG mechanism, when the policy denies Hash_DRBG |
+
+`jdk.crypto.disabledAlgorithms` is deliberately **not** set: it also restricts the JDK itself.
+
+Run `lexcipher-java status` to see the exact lines for your policy.
+
+## Finite-field DH in TLS
+
+JSSE does the DH of TLS 1.2 DHE suites itself, so the hooks treat it as JDK-internal. JSSE also
+keeps DHE suites when `jdk.tls.namedGroups` has no FFDHE group ("non-FFDHE compatible mode", with
+parameters of its own). Layer 1 therefore:
+
+- adds `DHE` to `jdk.tls.disabledAlgorithms` when the tables deny DH, or when the enforced
+  `tls.groups` has no `ffdhe*` group;
+- with `ffdhe*` groups, adds `DH keySize < <floor>` and sets `jdk.tls.ephemeralDHKeySize` to the
+  floor (unless the application set it), because a DHE server falls back to its own parameters
+  when the client offers no FFDHE group.
+
+The floor is the smallest allowed group, or the enforced `dh.keyexch.min_bits` when that is
+higher.
+
+## RSA key transport
+
+The `TLS_RSA_WITH_*` suites use RSA encryption for the key exchange. When the policy denies `RSA`
+in `asym_ciphers`, or the enforced `rsa.asym_cipher` excludes `pkcs1`, Layer 1 adds those suites
+**by name**. Java 11+ already disables `TLS_RSA_*` by default, but Java 8 does not, and Java 8 has
+no wildcard support there. A bare `RSA` token would also remove `ECDHE_RSA` and `DHE_RSA` suites
+and RSA certificates.
+
+## Certificate chain digests
+
+For an enforced `x509.chain_signature`, each digest outside the allowed set is added to
+`jdk.certpath.disabledAlgorithms` with a `usage TLSServer TLSClient` scope. A bare `SHA256` would
+also remove SHA-256 handshake signatures, because JSSE checks signature schemes against the
+certpath list too. A `usage` entry only applies when a TLS chain is validated. The rest of the
+rule is enforced by hooks; see [Keys and randomness](/docs/java/keys/#certificate-chains).
+
+## Without the agent
+
+For a JVM that cannot run an agent, `lexcipher-java gen` prints the same settings as a
+`java.security` file and `-D` flags:
+
+```sh
+lexcipher-java gen > /etc/lexcipher/lexcipher.security
+```
+
+Use it with `-Djava.security.properties=<file>` and the printed flags. You get Layer 1 only:
+no per-call decisions and no audit. The values include the running JDK's defaults, so generate
+the file once per JDK version.
+
+<Aside type="note">
+Java 8 support is tested on current Temurin 8u: the 8u261+ TLS stack, with FFDHE groups and
+`jdk.tls.ephemeralDHKeySize` up to 8192. Older 8u builds are not tested.
+</Aside>

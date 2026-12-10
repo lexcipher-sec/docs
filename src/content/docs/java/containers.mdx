@@ -1,0 +1,198 @@
+---
+title: Containers and Kubernetes
+description: 'Which native library build to use in an image, and how to get policy.bin into a Pod so the loader accepts it.'
+sidebar:
+  order: 11
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+A JVM with the agent needs three files: the agent jar, the native library built for the image's C
+library, and a root-owned, non-writable `/etc/lexcipher/policy.bin`. Bake all three into the image,
+or mount the policy from a `Secret` with `subPath`. No privileged Pod is needed.
+</DeebSays>
+
+## Pick the library for the image
+
+The native library must match the image's C library and CPU:
+
+| Image | Use |
+|---|---|
+| EL9+, Debian 12+, Ubuntu 22.04+ (glibc 2.34+) | RPM or DEB, or `lexcipher-java-<version>-linux-<amd64\|arm64>.tar.gz` |
+| Alpine (`eclipse-temurin:*-alpine`, musl) | APK (depends on `libgcc`), or `lexcipher-java-<version>-linux-musl-<amd64\|arm64>.tar.gz` plus `apk add libgcc` |
+| Distroless, no package manager | copy the tarball's `liblexcipher_jni.so` and `lexcipher-agent.jar` into the image |
+
+The agent looks for the library in `/usr/lib64/lexcipher/` and `/usr/lib/lexcipher/`, or where
+`-Dlexcipher.native=/path/liblexcipher_jni.so` says. It **never extracts native code at run time**,
+so read-only root file systems and a `noexec` `/tmp` work.
+
+If the library cannot load, application crypto is refused and the start-up message says what to
+install:
+
+| Message ends with | Fix |
+|---|---|
+| `(install Alpine's libgcc package: apk add libgcc)` | `apk add libgcc` |
+| `(this system uses musl libc: install the lexcipher-java apk or the linux-musl tarball, not the glibc build)` | use the musl build |
+| `(this library needs glibc 2.34 or later: EL9, Debian 12, Ubuntu 22.04 or newer)` | use a newer base image, or the musl build on Alpine |
+
+## What the loader checks
+
+The loader (the same code as the OpenSSL provider) refuses `policy.bin` unless:
+
+| Check | Requirement |
+|---|---|
+| `open(…, O_NOFOLLOW)` | the path itself is not a symlink |
+| `S_ISREG` | a regular file (not a FIFO, socket or device) |
+| `st_uid == 0` | owned by root |
+| `st_mode & 0o022 == 0` | not writable by its group or by others |
+
+A non-root JVM (UID `1001`, or an OpenShift arbitrary UID) can read a root-owned `0644` or `0444`
+file: the check looks at the **file's** owner, not the process's. The reason for these checks,
+even though the file is signed, is on [The native engine](/docs/java/engine/#loading-the-policy).
+
+## Which patterns work
+
+| How `policy.bin` reaches the Pod | Privileged at run time? | Passes |
+|---|---|---|
+| **In the image** (`COPY --chown=0:0 --chmod=0644`) | no: root only at image build | **yes** (recommended) |
+| **`ConfigMap` / `Secret` with `subPath`** | no: written by the kubelet | **yes** |
+| **`image` volume** (an OCI image, newer Kubernetes) | no | **yes**, mounted as the directory |
+| **CSI volume** (for example a secrets-store driver) | no | **yes**, if it presents root-owned, read-only files |
+| **`hostPath`** from a node agent | the node agent is | **yes**, where `hostPath` is allowed |
+| `ConfigMap` / `Secret` mounted as a **directory** | no | **no**: the files are symlinks into `..data/` |
+| non-root `initContainer` copying into an `emptyDir` | no | **no**: the copy is owned by that UID |
+| any volume that leaves the file group-writable (`0660`, `0664`) | | **no** |
+| Pods with user namespaces (`hostUsers: false`) | | **check with `stat`**: with idmapped mounts root-owned files stay root; without them they appear as `nobody` (65534) and are refused |
+
+CI checks this table on a real cluster (kind): `tests/k8s/run.sh` runs a non-root Pod for each
+pattern and checks that it loads the policy, or is refused with the expected message. User
+namespaces are not covered: kind on the CI runners cannot start such Pods.
+
+<Aside type="caution">
+The policy is read once, when the JVM starts. Rotating it always means a rollout, whichever
+pattern you use.
+</Aside>
+
+## Recommended: in the image
+
+The image build runs as root, so it can produce a root-owned, read-only file. The Pod itself stays
+fully unprivileged, and the policy is versioned and scanned with the rest of the image.
+
+```dockerfile title="Dockerfile"
+FROM eclipse-temurin:21-jre
+# lexcipher-java-<version>-linux-<arch>.tar.gz from the releases (use linux-musl-<arch> on Alpine)
+COPY --chown=0:0 --chmod=0644 lexcipher-agent.jar   /usr/share/lexcipher/lexcipher-agent.jar
+COPY --chown=0:0 --chmod=0755 liblexcipher_jni.so   /usr/lib/lexcipher/liblexcipher_jni.so
+COPY --chown=0:0 --chmod=0644 policy.bin            /etc/lexcipher/policy.bin
+COPY app.jar /app/app.jar
+ENV JAVA_TOOL_OPTIONS="-javaagent:/usr/share/lexcipher/lexcipher-agent.jar"
+USER 1001
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+```
+
+A shared base image with these three files is the usual way to roll this out to many services. A
+new policy means a new base image tag and a rollout.
+
+## `ConfigMap` or `Secret` with `subPath`
+
+Use this to change the policy without rebuilding images. The kubelet, which runs as root, writes
+the file, and these volumes are read-only: `fsGroup` adds group *read*, never write.
+
+```sh
+kubectl create secret generic lexcipher-policy --from-file=policy.bin
+```
+
+```yaml title="deployment.yaml (excerpt)"
+      containers:
+        - name: app
+          volumeMounts:
+            - name: lexcipher-policy
+              mountPath: /etc/lexcipher/policy.bin
+              subPath: policy.bin          # required: without it the file is a symlink
+              readOnly: true
+      volumes:
+        - name: lexcipher-policy
+          secret:
+            secretName: lexcipher-policy
+            defaultMode: 0444
+```
+
+- **`subPath` is required.** A directory mount presents `policy.bin` as a symlink into `..data/`,
+  which `O_NOFOLLOW` refuses.
+- `subPath` mounts are not updated in place. That does not matter here: update the Secret, then
+  roll the Deployment.
+- A `ConfigMap` works the same way (`binaryData`). Prefer a `Secret` if your RBAC limits who can
+  edit Secrets more tightly than ConfigMaps.
+
+## Other read-only sources
+
+- **`image` volumes** mount an OCI image read-only. Publish the policy as a small image
+  (`FROM scratch`, `COPY --chown=0:0 --chmod=0644 policy.bin /policy.bin`) and mount the volume
+  **as the directory** `/etc/lexcipher`. A file `subPath` fails on containerd
+  (`only directory subpath is supported`); to mount part of a larger image, put the policy in its own directory and
+  use `subPath: lexcipher` with `mountPath: /etc/lexcipher`. Do not symlink to the mounted file:
+  `O_NOFOLLOW` refuses it.
+- **CSI volumes** work when the driver presents root-owned files that are not group- or
+  world-writable. Check with `stat` before relying on one.
+
+## `hostPath`: last resort
+
+`hostPath` reuses the node's `/etc/lexcipher/policy.bin`, as installed by `lexcipherctl apply` for
+the OpenSSL side. Many clusters forbid it (the Pod Security Standard `restricted`, the OpenShift
+`restricted-v2` SCC). Mount it read-only and never let the Pod create anything on the host:
+
+```yaml
+          volumeMounts:
+            - name: lexcipher-policy
+              mountPath: /etc/lexcipher/policy.bin
+              readOnly: true
+      volumes:
+        - name: lexcipher-policy
+          hostPath:
+            path: /etc/lexcipher/policy.bin
+            type: File
+```
+
+## Audit events from a Pod
+
+To use a node-level `lexcipher-auditd`, mount its directory read-only (connecting to a Unix socket
+does not need a writable mount), with `type: Directory` so the Pod cannot create it:
+
+```yaml
+            - name: lexcipher-audit
+              mountPath: /run/lexcipher
+              readOnly: true
+      volumes:
+        - name: lexcipher-audit
+          hostPath:
+            path: /run/lexcipher
+            type: Directory
+```
+
+Without the socket, the agent still enforces the policy.
+
+## Checking inside a Pod
+
+```sh
+# Must print 0:<any> 644 regular file (or 444): owner root, no group/other write.
+stat -c '%u:%g %a %F' /etc/lexcipher/policy.bin
+# The policy, its profile and epoch, or the reason it was refused.
+java -jar /usr/share/lexcipher/lexcipher-agent.jar status
+```
+
+| Refusal message | Cause | Fix |
+|---|---|---|
+| `Too many levels of symbolic links` / `ELOOP` | directory-mounted `ConfigMap` / `Secret` | mount with `subPath` |
+| `must be owned by root (uid 1001)` | copied by a non-root container | put it in the image, or use a `Secret` |
+| `must be owned by root (uid 65534)` | Pod with user namespaces, no idmapped mounts | put it in the image |
+| `is group/world writable (mode 660)` | writable volume or `defaultMode` | `defaultMode: 0444` |
+
+## OpenShift
+
+- Under `restricted-v2`, Pods run with an arbitrary non-root UID and group `0`. A root-owned `0644`
+  or `0444` policy is readable by that UID and passes the checks. The image and `Secret` patterns
+  work unchanged.
+- `hostPath` needs an SCC that allows it. On SELinux-enforcing nodes (RHCOS, EL9) the host file
+  also needs a label containers can read (for example `container_file_t`).

@@ -1,0 +1,125 @@
+---
+title: The native engine
+description: 'liblexcipher_jni.so: the Rust library that loads and verifies policy.bin, maps Java names onto the registry and answers the agent over JNI.'
+sidebar:
+  order: 10
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+The policy is never parsed in Java. A small Rust library, built from the same `lexcipher-format`
+crate as the OpenSSL provider and `lexcipherctl`, verifies the file and makes every decision.
+Java only asks questions and throws the answer.
+</DeebSays>
+
+## Why Rust over JNI
+
+A second parser of the signed policy, written in Java, would be a second place for a parsing or
+verification bug, and a second implementation of every rule to keep in step. Instead the library
+(`native/`, crate `lexcipher-jni`) uses `lexcipher-format` itself, pinned to a commit of
+lexcipher-openssl. One registry, one policy layout and one evaluator decide for OpenSSL and for
+Java.
+
+Two modules of the OpenSSL provider are vendored byte for byte: the policy loader and the audit
+sender (`native/src/upstream/`). CI checks that they are identical to the pinned commit.
+
+## What Java can ask
+
+The agent's `Native` class has seven native methods:
+
+| Method | Returns |
+|---|---|
+| `init(path)` | `null` when the policy loaded and verified, else the reason. Runs once per process. |
+| `check(op, alg, a, b, detail)` | `null` for allow, `A<message>` for audit, `D<message>` for deny. Pure: no side effect. |
+| `event(op, alg, a, b, detail)` | Sends the audit events for one real use (deduplicated, rate-limited). |
+| `rsaKeygenMin()` | The RSA key generation minimum when that rule is enforced, else 0 (for RSA upgrade). |
+| `auditDedupSec()` | The audit deduplication window in seconds. |
+| `layer1()` | The [Layer 1](/docs/java/layer1/) lines, or `null` without a policy. |
+| `status()` | The text that `lexcipher-java status` prints. |
+
+The question is always the same shape: an operation code, an algorithm name, two numbers and a
+detail string. The operation decides what the numbers mean:
+
+| Op | Name | `alg` | Numbers and detail |
+|---|---|---|---|
+| 1 | Digest | digest name | |
+| 2 | Cipher | transformation or cipher | `a` = key bits; `detail` `init` (a real `Cipher.init`: no mode means ECB), `aead` |
+| 3 | Hmac | HMAC or digest name | `a` = key length in bytes |
+| 4 | Pbkdf2 | PRF or digest | `a` = iterations, `b` = salt length |
+| 5 | Jca | algorithm name | `detail` = JCA service type |
+| 6 | Rsa | `RSA` | `a` = modulus bits, `b` = public exponent; `detail` = purpose, padding, digest |
+| 7 | Ec | curve (`oid:…`, `n:<order hex>` or a name) | `detail` = purpose |
+| 8 | Bc | Bouncy Castle service name | `a` = bits of security; `detail` = purpose and key facts |
+| 9 | BcPrimitive | `getAlgorithmName()` | `a` = key bits; `detail` = `digest`, `cipher` or `mac` |
+| 10 | TlsProtocol | `SSLContext` protocol | |
+| 11 | TlsCipher | cipher suite | |
+| 12 | X509 | a certificate's signature algorithm | `detail` = `md=<digest>` when the name does not carry it |
+| 13 | Dh | `DH` | `a` = prime bits; `detail` = `KEYGEN` or `AGREEMENT` |
+
+`check` is pure and `event` is only called when the answer is not a plain allow, so the common
+path costs at most one JNI call, and usually none (answers are cached in Java).
+
+## Loading the policy
+
+`init` runs the provider's own loader and checks, in order:
+
+1. **Path.** `/etc/lexcipher/policy.bin`, or the `lexcipher.policy` property if it names a file
+   below `/etc/lexcipher/` (no empty, `.` or `..` parts).
+2. **The file.** Opened with `O_NOFOLLOW` (not a symlink), a regular file, owned by root, not
+   writable by group or others, read with a bounded size.
+3. **Signature.** ECDSA P-384 over the whole payload, against the trust anchors compiled into the
+   library. Release builds accept signed policies only.
+4. **Semantics.** The format's own checks, including the validity window.
+
+Any failure is kept, and every application crypto call is then refused with it. On success a
+`java-init` event is sent.
+
+<Aside type="note" title="Why root-owned, when it is signed">
+The signature proves a policy was issued by you. It does not prove it is the **current** one:
+anyone who can write the file could put back an older, weaker, validly signed policy.
+`lexcipherctl apply` refuses a lower epoch, but that is the installer, not the reader. Requiring a
+root-owned, non-writable file means only root on the node, or the platform itself, can change which
+policy a JVM loads.
+</Aside>
+
+## Audit events
+
+Events go to `lexcipher-auditd` as one JSON object per datagram on `/run/lexcipher/audit.sock`.
+The socket is non-blocking: if nobody listens or the queue is full, the event is dropped and
+counted. Cryptography never waits for telemetry. Identical events are suppressed for the policy's
+`audit.dedup_window_sec`, and at most `audit.max_events_per_min` are sent per process per minute,
+as in the OpenSSL provider.
+
+| Event kind | Sent for |
+|---|---|
+| `java-init` | the policy was loaded |
+| `java-jca` | a JCA lookup (`getInstance`, a service, an SPI class) |
+| `java-digest`, `java-cipher`, `java-mac`, `java-kdf` | digests, ciphers, MACs, PBKDF2 |
+| `java-rsa`, `java-ec`, `java-dh` | key checks |
+| `java-tls` | TLS protocols and cipher suites |
+| `java-x509` | certificates of a validated chain |
+| `java-bc` | Bouncy Castle reports and primitives |
+
+For a compound name, one event is sent per part that is not plainly allowed. The event's decision
+is `enforce_deny` for a denial, `audit_pass` for an audited rule violation and `audit_use` for an audited
+table entry. The format of the events is described in [Operations](/docs/operations/).
+
+## Never a crash
+
+The library runs inside the JVM, so a panic would take the application down. Every JNI entry point
+catches panics and returns the fail-closed answer instead (for `init`: "panic while loading the
+policy"). The engine is fuzzed weekly and on change with any name, any numbers and any policy shape.
+
+## Building it
+
+```sh
+export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex   # dev builds only
+cargo test --workspace
+cargo build --features dev -p lexcipher-jni    # test policy path, audit on stderr
+mvn -f agent/pom.xml package                   # agent/target/lexcipher-agent.jar
+```
+
+Release builds trust only the production anchor and have no test hooks;
+`tools/check-release-so.sh` checks a release library for that.

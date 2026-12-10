@@ -1,0 +1,73 @@
+---
+title: Coverage proof
+description: 'How lexcipher-java shows that no JDK or Bouncy Castle algorithm slips past the policy: the inventory, the coverage and composition tests, and the integration suites.'
+sidebar:
+  order: 13
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+"We hook the right places" is a claim. The tests turn it into a proof: every algorithm name that
+Temurin 8 to 26 and Bouncy Castle 1.87 offer is listed, run through the engine, and must either map
+to the policy's registry or be listed with a written reason. A new JDK that adds a name fails CI
+until someone has looked at it.
+</DeebSays>
+
+## The guards
+
+| Guard | What it proves |
+|---|---|
+| **Inventory** (`tests/inventory/`, `tools/inventory/run.sh`) | Every service name of Temurin 8, 11, 17, 21, 25 and 26 and of Bouncy Castle 1.87 is listed: about 1,900 JCA names, 162 Bouncy Castle primitives and 178 Bouncy Castle constraint reports. CI regenerates it every week and fails when a JDK or Bouncy Castle release adds a name. |
+| **Coverage test** (`native/tests/coverage.rs`) | Every inventoried name maps to the registry, or matches a family in `tests/inventory/unmapped.txt` with a written reason. A pattern that no longer matches anything fails too, so the list cannot rot. |
+| **Composition test** (`native/tests/composition.rs`) | Every part of a compound name can deny it on its own: with every registry entry allowed except one part, the name must come out denied. Names with unknown parts are denied under a deny-by-default policy. |
+| **Policy authentication** (`native/tests/policy.rs`) | Only files signed by a compiled-in anchor load. Tampered, expired, unsigned and wrong-key files do not. |
+| **Fuzzing** (`fuzz/`, weekly and on change) | Any name, any numbers, any policy shape: the engine never panics. It runs inside the JVM, so this matters. |
+| **Upstream drift** (CI) | The vendored loader and audit modules are byte-identical to the pinned lexcipher-openssl commit. |
+| **Supply chain** (CI) | cargo-deny (RustSec advisories, licences, sources), dependency review, pinned and hash-checked Bouncy Castle jars, CodeQL, OpenSSF Scorecard. |
+
+<Aside type="note">
+The coverage test only proves something if the agent asks the same names that the inventory
+lists. So the agent's `Names.java` and the inventory's `tools/inventory/resolve.py` canonicalise
+aliases, OIDs and case the same way, and are kept in step. See [Name mapping](/docs/java/names/).
+</Aside>
+
+## The agent in real JVMs
+
+| Suite | What it runs |
+|---|---|
+| **Agent suite** (`tests/java/run.sh`, `Suite.java`) | The agent on Temurin 8, 11, 17, 21, 25 and 26, in glibc and Alpine (musl) images, under several test policies: strict, strict without RSA upgrade, audit, a DH-3072 policy, and a policy signed with the wrong key. Each run is hundreds of cases (about 700 per Java version in the bisbis reports), including the bypass routes. |
+| **Keycloak** (`tests/keycloak/run.sh`) | Keycloak 26 under the audit policy must start, issue a token and serve the admin API. Its audit stream must show what it really uses. |
+| **Spring Boot** (`tests/springboot/`) | A minimal Spring Boot 3 application on Temurin 21 with a real `lexcipher-auditd` socket and a local TLS peer: compliant calls, refusals, RSA upgrade, weak PBKDF2, certificate chains, DHE, fail-closed mode, and a load run that checks for errors and file-descriptor leaks. |
+| **Kubernetes** (`tests/k8s/run.sh`) | Every [policy mounting pattern](/docs/java/containers/#which-patterns-work) on a kind cluster. |
+
+## What the suites check
+
+| Question | Result |
+|---|---|
+| Does it enforce on Java 8 to 26? | JCA and Bouncy Castle (lightweight API included) are denied, audited and allowed per policy. |
+| Legacy and bypass routes | `Provider.Service.newInstance`, reflection on SPI classes, lazy provider selection, OIDs and lower-case aliases, `Cipher.init` overloads, `SealedObject`, Bouncy Castle primitives that never report to `checkConstraints`, `setServicesConstraints(null)`: none slips. |
+| Fail closed | With a policy signed by an unknown key, application crypto is denied, and `SecureRandom` and the JVM's internals keep working. |
+| Edges | Rule boundaries hold exactly (10000 iterations and a 16-byte salt pass; 9999 or 15 do not). An application's own provider is policed by name. 8 threads mixing allowed and refused calls always get the right answer. A refused `Signature` still works with a strong key afterwards. Every refusal is the checked exception the call declares. |
+| RSA upgrade | `initialize(2048)` under an enforced 3072 minimum produces 3072-bit keys on the JCA and on Bouncy Castle; with upgrade off it is denied. The same holds for `generateKeyPair()` without `initialize`. |
+| TLS suites chosen by the application | 3DES and RC4 suites are removed from `setEnabledCipherSuites` and `SSLParameters` lists under the strict policy; a list of only denied suites is refused; under audit they stay and are reported. |
+| A real application | Keycloak starts, issues tokens and serves the admin API. Its audit stream shows MD5 and SHA-1 (Liquibase checksums), RSA-2048 realm keys and BLAKE2b (Argon2): the reason rollouts start in `audit` mode. |
+
+On pull requests, [bisbis](/docs/testing/) also runs the suites with CPU and memory-leak checks,
+and measures [performance](/docs/java/performance/).
+
+## Running them
+
+```sh
+export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex   # dev builds only
+cargo test --workspace
+cargo build --features dev -p lexcipher-jni
+mvn -f agent/pom.xml package
+tests/java/run.sh             # needs podman or docker, and lexcipherctl on PATH
+tools/build-musl.sh --features dev && FLAVOR=alpine tests/java/run.sh   # Alpine (musl)
+tests/keycloak/run.sh
+tools/inventory/run.sh        # regenerates tests/inventory
+```
+
+The keys in `tests/keys/` are test-only. Release builds do not trust them.
