@@ -1,0 +1,159 @@
+---
+title: Compliance profiles
+description: 'Where the NCS-1 profiles come from: how SAMA and NCA relate, the two NCS-1 levels, the four lexcipher profiles, and how every algorithm in them was decided.'
+sidebar:
+  order: 0
+  label: Overview
+---
+
+import { Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import Shot from '../../../components/Shot.astro';
+import Pill from '../../../components/Pill.astro';
+import SamaChain from '../../../components/diagrams/profiles/SamaChain.astro';
+import DecisionFlow from '../../../components/diagrams/profiles/DecisionFlow.astro';
+
+import samaCsf from '../../../assets/compliance/sama-csf-3.3.9.png';
+import samaCrfr from '../../../assets/compliance/sama-crfr-2022-3.2-controls.png';
+import samaItgf6 from '../../../assets/compliance/sama-itgf-3.3.6-network.png';
+import samaItgf10 from '../../../assets/compliance/sama-itgf-3.3.10-backup.png';
+import samaQuantum from '../../../assets/compliance/sama-circular-482021280-quantum.png';
+import ecc26 from '../../../assets/compliance/ecc2-2024-p26.png';
+import ecc27 from '../../../assets/compliance/ecc2-2024-p27.png';
+import ncs1p09 from '../../../assets/compliance/ncs1-p09.png';
+import ncsPage from '../../../assets/compliance/nca-ncs-page-2026-12-07.png';
+import dcc15 from '../../../assets/compliance/dcc1-2022-p15.png';
+import dcc16 from '../../../assets/compliance/dcc1-2022-p16.png';
+import ccc24 from '../../../assets/compliance/ccc2-2024-p24.png';
+import template05 from '../../../assets/compliance/nca-crypto-template-p05.png';
+import ncs1ar12 from '../../../assets/compliance/ncs1-ar-p12.png';
+import ncs2ar13 from '../../../assets/compliance/ncs2-ar-draft-p13.png';
+
+<DeebSays title="In short">
+The algorithm lists come from one document: NCA's **National Cryptographic Standards (NCS-1:2020)**, with exactly two levels, MODERATE (128-bit) and ADVANCED (256-bit). SAMA names no algorithm and no level; it requires each bank to define its own approved cryptographic standard. These profiles are that standard, built on NCS-1: four of them, a **strict** and a **recommended** one per level. Every entry cites the clause it comes from, with a screenshot of the page.
+</DeebSays>
+
+<CardGrid>
+  <LinkCard title="NCS-1 MODERATE" description="ncs-moderate-strict and ncs-moderate: every algorithm, its decision and its clause." href="/docs/profiles/ncs-moderate/" />
+  <LinkCard title="NCS-1 ADVANCED" description="ncs-advanced-strict and ncs-advanced: every algorithm, its decision and its clause." href="/docs/profiles/ncs-advanced/" />
+</CardGrid>
+
+## Where SAMA stands, and where NCA does
+
+**There is no "SAMA MODERATE"** (and no "SAMA LOW"). SAMA does not define cryptography levels and does not name algorithms. The levels and the lists come from the National Cybersecurity Authority (NCA). The chain, document by document:
+
+<SamaChain />
+
+1. **SAMA Cyber Security Framework, 3.3.9 Cryptography** (24 May 2017, status "In-Force"). Control consideration 1: *"A cryptographic security standard should be defined, approved and implemented."* Consideration 4 says what that standard should include: *"an overview of the approved cryptographic solutions and relevant restrictions (e.g., technically, legally)"*, *"the circumstances when the approved cryptographic solutions should be applied"*, and *"the management of encryption keys, including lifecycle management, archiving and recovery."* No algorithm and no level are named. [Screenshot](#shot-sama-csf-3.3.9).
+   - The other SAMA frameworks do the same. **CRFR 3.2.4** (1 Jan 2022; payment systems, payment service providers, money exchange, sandbox): *"Entities should adopt secure and robust cryptography algorithms and ensure that the application and server communications are encrypted using secure protocols"* ([screenshot](#shot-sama-crfr-2022-3.2-controls)). **ITGF 3.3.6** (2)(n), (p): extranet and internet traffic *"through an encrypted channel"*, remote administration *"over an encrypted channel (like SSL VPN, SSH)"* ([screenshot](#shot-sama-itgf-3.3.6-network)); **ITGF 3.3.10** (13): backup media *"should be encrypted before transportation"* ([screenshot](#shot-sama-itgf-3.3.10-backup)). None names an algorithm.
+2. **NCA Essential Cybersecurity Controls, ECC-2:2024, 2-8-3.** Cryptography requirements *"shall include at least the requirements in the National Cryptographic Standards … The appropriate cryptographic standard level shall be implemented based on the nature and sensitivity of the data"*. A bank that falls in ECC's scope (for example, as an operator of critical national infrastructure) therefore inherits NCS-1, at the level its data calls for. [Screenshots](#shot-ecc2-2024-p26).
+3. **NCA National Cryptographic Standards, NCS-1:2020, §1.2.** *"two strength levels … MODERATE and ADVANCED … designed to target 128-bit and 256-bit security levels, respectively"*. Each entity chooses based on the sensitivity of the data; other NCA regulations may mandate one. NCS-1 then lists, per level, every accepted algorithm, key size, mode and protocol setting. [Screenshot](#shot-ncs1-p09).
+4. **SAMA Circular 482021280, "Enhancement of Operational Resilience to Address Quantum Computing Risks"** (27 Aug 2026, in force). Financial institutions must classify all cryptographic assets *"by the end of the fourth quarter of 2026"* (Second) and assess quantum-computing risk *"by the end of the first quarter of 2027"* (First). It names no algorithms. It is the reason the post-quantum algorithms are in the recommended profiles. [Screenshot](#shot-sama-circular-482021280-quantum).
+
+So a SAMA-regulated bank needs an approved cryptographic standard (CSF 3.3.9), and NCS-1 is where the levels and algorithm lists are defined. The lexcipher NCS-1 profiles **are** such a standard: the list of approved solutions and restrictions, enforced in every process, with each entry traced to NCS-1.
+
+### Which level applies
+
+From the source tables (retrieved 7 December 2026); the level is the regulation's, not ours:
+
+| Sector or data | Governing text | NCS-1 level |
+|---|---|---|
+| Entities in ECC scope: government entities and their companies, private operators of critical national infrastructure | NCA ECC-2:2024 2-8-3 | Chosen by the entity, by the sensitivity of the data, systems and networks |
+| Banks and other SAMA-regulated institutions | SAMA CSF 3.3.9 | **Not set by SAMA** (no level, no algorithms); ECC 2-8-3 applies to those in ECC scope |
+| Payment systems, PSPs, money exchange, sandbox | SAMA CRFR 3.2.4 | Not named: "secure and robust cryptography algorithms" |
+| Data classified **Confidential** | NCA DCC-1:2022 2-5-1-2 | **MODERATE** ([screenshot](#shot-dcc1-2022-p16)) |
+| Data classified **Secret** or **Top Secret** | NCA DCC-1:2022 2-5-1-1 | **ADVANCED** ([screenshot](#shot-dcc1-2022-p15)) |
+| Cloud service providers and cloud tenants | NCA CCC-2:2024 2-7-P-1-1, 2-7-T-1-1 | **ADVANCED** ([screenshot](#shot-ccc2-2024-p24)) |
+| Private-sector entities outside critical infrastructure, Category A | NCA NCNICC-1:2025 2-8-1-2 | **MODERATE** (mandatory for A, recommended for B) |
+
+## The four profiles
+
+Each level has two profiles. The **strict** one is what an auditor checks against NCS-1: only what NCS-1 lists for the level. The **recommended** one is the strict profile plus strong algorithms NCS-1 does not list, each marked <Pill k="rec" /> with its reason. Nothing NCS-1 explicitly rejects is added back.
+
+| Profile (`profile_id`) | Level | What it is for |
+|---|---|---|
+| `ncs-moderate-strict` | MODERATE | Exactly NCS-1's MODERATE list, plus `TLS_AES_256_GCM_SHA384`, which §4.2 accepts "for both MODERATE and ADVANCED". |
+| `ncs-moderate` | MODERATE | Strict, plus SHA-256 and SHA-512 for every use, AES-256, P-521, Curve448, EdDSA, hybrid post-quantum key exchange, ML-DSA, `TLS_AES_128_GCM_SHA256`, and PKCS #1 v1.5 for verifying CA chains. |
+| `ncs-advanced-strict` | ADVANCED | Exactly NCS-1's ADVANCED list. TLS 1.3 only (see [why](/docs/profiles/ncs-advanced/#tls)). |
+| `ncs-advanced` | ADVANCED | Strict, plus Ed448, ChaCha20-Poly1305, SHAKE-256, KMAC-256, ML-KEM-1024, ML-DSA-87, and TLS 1.2 with `ECDHE-ECDSA-AES256-GCM-SHA384`. |
+
+The YAML of all four is on the level pages, ready for [`lexcipherctl build`](/docs/policy/compiling-and-signing/).
+
+## How each algorithm was decided
+
+NCS-1 is a whitelist: *anything it does not list is not accepted*. Every algorithm OpenSSL offers went through the same questions:
+
+<DecisionFlow />
+
+| Marker | Meaning | Basis shown |
+|---|---|---|
+| <Pill k="allow" /> <Pill k="both" /> | NCS-1 lists it for this level. In both profiles. | The clause, with a link to the screenshot of the page. |
+| <Pill k="deny" /> | NCS-1 explicitly rejects it ("Not accepted for ADVANCED", "only accepted for MODERATE", the Cryptography Standard Template's "weak ciphers (e.g., DES or MD5)", §4.2's TLS 1.2 and 1.3 only), or it is absent from NCS-1 and weak or legacy. | The quoted text, or "absent from NCS-1". |
+| <Pill k="allow" /> <Pill k="rec" /> | Absent from NCS-1 at this level, but strong, and there is a concrete reason to use it: the NCS-2:2025 draft names it, it is the next level's key size, or a widely used modern standard needs it. In the recommended profile only. | The reason, next to it. |
+| <Pill k="audit" /> | Allowed, but every use is logged. Used once: RSA signature verification in `ncs-moderate`, for CA chains that still use PKCS #1 v1.5. | The reason, next to it. |
+
+<Aside type="caution" title="NCS-2:2025 is a draft">
+The next version, NCS-2:2025, was a public consultation (10–25 December 2025) and had not been issued on 7 December 2026: NCA's NCS page still has NCS-1 as its only attachment ([screenshot](#shot-nca-ncs-page-2026-12-07)). These profiles never treat NCS-2 as in force. It is cited only as the reason for a <Pill k="rec" /> item.
+</Aside>
+
+Strong algorithms with no such reason (ARIA, SEED, OCB, AES-SIV, AES-GCM-SIV, scrypt) are denied: nothing in the sources asks for them, and every extra algorithm is something to defend in an audit. Add one to your copy of the recommended profile if you need it.
+
+### Listed by NCS-1, but not provided by OpenSSL
+
+These are accepted by NCS-1 and need no rule: no OpenSSL (or JDK) provider offers them, so nothing can call them.
+
+| Algorithm | Clause | Level |
+|---|---|---|
+| Serpent | §2.1 | MODERATE (128, 192), ADVANCED (256) |
+| SNOW 2.0 (stream) | §2.1 | MODERATE (128), ADVANCED (256) |
+| SOSEMANUK (stream) | §2.1 | MODERATE only |
+| Lightweight set (ISO/IEC 29192): PRESENT, CLEFIA, Enocoro, Trivium, PHOTON, SPONGENT, Lesamnta-LW, Chaskey12, ALIKE | §2.4 | Constrained devices only |
+| Camellia GCM and CCM (in TLS 1.2 `…_WITH_Camellia_256_GCM_SHA384`) | §3.3, §4.2 | OpenSSL has Camellia in CBC, CTR, OFB and CFB only |
+| ECIES, DLIES | §3.7 | Hybrid encryption schemes with no OpenSSL EVP implementation |
+| RSA-DS2 | §3.8 | No OpenSSL implementation (RSA-PSS is) |
+| Merkle signatures | §3.8 | Not in OpenSSL 3.5 |
+| Static ECDH and DH TLS 1.2 suites (`ECDH_…`, `DH_…`) | §4.2 | Removed from OpenSSL in 1.1.0 |
+
+### Outside what lexcipher enforces
+
+NCS-1 has rules lexcipher does not see, because they are not decided by a library call. They are listed so it is clear nothing was dropped; meet them in configuration, procurement and PKI.
+
+| NCS-1 requirement | Clause |
+|---|---|
+| Stream ciphers: unique IV per key, a key used once | §2.1 |
+| CMAC ≤ 2^48 messages per key; MAC and GCM tag lengths | §3.2, §3.3 |
+| IPsec (AH/ESP) algorithms | §4.1 |
+| DNSSEC zone signing and MACs | §4.3 |
+| SSH: SSH-2 only, `AEAD_AES_128_GCM` / `AEAD_AES_256_GCM` (configure `sshd`; its OpenSSL calls are policed) | §4.4 |
+| Kerberos encryption types | §4.5 |
+| Bluetooth, UMTS / LTE / 5G, Wi-Fi (WPA3-Enterprise only) | §4.6, §4.7 |
+| TLS 1.2: configuration must not allow downgrading | §4.2 |
+| Certificate validity: root CA ≤ 20 years, issuing CA ≤ 10, end entity ≤ 5 (MODERATE) or ≤ 3 (ADVANCED); root-CA RSA ≥ 4096 | §5.1 |
+| Private keys: hardware modules ≤ 5 years (MODERATE) or ≤ 3 (ADVANCED); software modules ≤ 2 years at MODERATE and **not accepted** at ADVANCED | §6.1 |
+
+For keys in hardware modules, see [PKCS#11 and HSMs](/docs/openssl/pkcs11/).
+
+## Two readings to know about
+
+- **The RSA public exponent.** NCS-1 §2.2 says *"'e' value > 65537"*, and the Arabic text says *"أكبر من"* (strictly greater than); the same Arabic page uses *"أكبر من أو يساوي"* (greater than or equal) elsewhere, so the strict wording is deliberate ([screenshot](#shot-ncs1-ar-p12)). Read literally, the usual e = 65537 does not comply. All four profiles follow the text: `min_e: 65539`, the next odd value. Only key **generation** is checked, so existing keys and peers' keys still work; generating a key needs the exponent set (`openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -pkeyopt rsa_keygen_pubexp:65539`). The Arabic NCS-2 draft relaxes this to ≥ 65537 ([screenshot](#shot-ncs2-ar-draft-p13)), while the English draft still reads "> 65537"; if your auditor reads it that way, set `min_e: 65537`.
+- **Arabic is binding.** NCA states that the Arabic version of its documents is binding. The sources quote the English NCS-1; its key clauses were checked against the Arabic text and match.
+
+## Sources
+
+The documents were downloaded from the issuers' own servers (`cdn.nca.gov.sa`, `istitlaa.ncc.gov.sa`, `rulebook.sama.gov.sa`) and checked on **7 December 2026**. Each screenshot below is the page a statement on this page quotes; the level pages have the NCS-1 pages.
+
+<Shot id="sama-csf-3.3.9" src={samaCsf} caption="SAMA Cyber Security Framework 3.3.9 Cryptography (2017, In-Force)" />
+<Shot id="sama-crfr-2022-3.2-controls" src={samaCrfr} caption="SAMA Cyber Resilience Fundamental Requirements, 3.2 controls" />
+<Shot id="sama-itgf-3.3.6-network" src={samaItgf6} caption="SAMA IT Governance Framework 3.3.6, network security" />
+<Shot id="sama-itgf-3.3.10-backup" src={samaItgf10} caption="SAMA IT Governance Framework 3.3.10, backup" />
+<Shot id="sama-circular-482021280-quantum" src={samaQuantum} caption="SAMA Circular 482021280, quantum computing risks (27 Aug 2026)" />
+<Shot id="ecc2-2024-p26" src={ecc26} caption="NCA ECC-2:2024, page 26: 2-8-3 (with page 27)" />
+<Shot id="ecc2-2024-p27" src={ecc27} caption="NCA ECC-2:2024, page 27: 2-8-3 (continued)" />
+<Shot id="ncs1-p09" src={ncs1p09} caption="NCA NCS-1:2020, page 9: §1.2 the two levels" />
+<Shot id="dcc1-2022-p15" src={dcc15} caption="NCA DCC-1:2022, page 15: 2-5-1-1, ADVANCED for Secret and Top Secret" />
+<Shot id="dcc1-2022-p16" src={dcc16} caption="NCA DCC-1:2022, page 16: 2-5-1-2, MODERATE for Confidential" />
+<Shot id="ccc2-2024-p24" src={ccc24} caption="NCA CCC-2:2024, page 24: ADVANCED for cloud providers and tenants" />
+<Shot id="nca-crypto-template-p05" src={template05} caption="NCA Cryptography Standard Template, page 5: weak protocols and ciphers" />
+<Shot id="ncs1-ar-p12" src={ncs1ar12} caption="NCS-1:2020 (Arabic), page 12: RSA exponent 'أكبر من 65537'" />
+<Shot id="ncs2-ar-draft-p13" src={ncs2ar13} caption="NCS-2:2025 draft (Arabic), page 13: RSA exponent 'أكبر من أو يساوي 65537' (not in force)" />
+<Shot id="nca-ncs-page-2026-12-07" src={ncsPage} caption="NCA's NCS page on 7 December 2026: NCS-1 is the only document" />

@@ -1,0 +1,206 @@
+---
+title: NCS-1 MODERATE
+description: 'Every algorithm in ncs-moderate-strict and ncs-moderate, its decision, and the NCS-1:2020 clause it comes from, with the YAML of both profiles.'
+sidebar:
+  order: 1
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import Shot from '../../../components/Shot.astro';
+import Pill from '../../../components/Pill.astro';
+
+import strictYaml from '../../../profiles/ncs-moderate-strict.yaml?raw';
+import recYaml from '../../../profiles/ncs-moderate.yaml?raw';
+
+import p11 from '../../../assets/compliance/ncs1-p11.png';
+import p12 from '../../../assets/compliance/ncs1-p12.png';
+import p13 from '../../../assets/compliance/ncs1-p13.png';
+import p14 from '../../../assets/compliance/ncs1-p14.png';
+import p15 from '../../../assets/compliance/ncs1-p15.png';
+import p16 from '../../../assets/compliance/ncs1-p16.png';
+import p17 from '../../../assets/compliance/ncs1-p17.png';
+import p18 from '../../../assets/compliance/ncs1-p18.png';
+import p19 from '../../../assets/compliance/ncs1-p19.png';
+import p20 from '../../../assets/compliance/ncs1-p20.png';
+import p21 from '../../../assets/compliance/ncs1-p21.png';
+import d10 from '../../../assets/compliance/ncs2-draft-p10.png';
+import d14 from '../../../assets/compliance/ncs2-draft-p14.png';
+import d15 from '../../../assets/compliance/ncs2-draft-p15.png';
+import d18 from '../../../assets/compliance/ncs2-draft-p18.png';
+import d20 from '../../../assets/compliance/ncs2-draft-p20.png';
+import d23 from '../../../assets/compliance/ncs2-draft-p23.png';
+
+<DeebSays title="In short">
+MODERATE is NCS-1's 128-bit level, required for example for data classified Confidential (DCC-1 2-5-1-2) and for private-sector Category A entities (NCNICC-1 2-8-1-2). **`ncs-moderate-strict`** allows exactly what NCS-1 lists; **`ncs-moderate`** adds strong algorithms NCS-1 does not list, each with its reason. Both deny everything else. The [overview](/docs/profiles/) explains where SAMA and NCA fit and how each decision was made.
+</DeebSays>
+
+In every table, **In** says which profile allows the row: <Pill k="both" /> means both profiles, <Pill k="rec" /> means `ncs-moderate` only. A **Basis** link opens the screenshot of the page it cites. "NCS-2" always means the **NCS-2:2025 consultation draft**, which is not in force; it is cited only as a reason for a recommendation.
+
+## Symmetric ciphers and modes
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| AES-128, AES-192: CTR, CBC (and CBC-CTS), OFB, CFB, XTS | <Pill k="allow" /> | <Pill k="both" /> | §2.1 [p11](#shot-ncs1-p11); §3.1 [p14](#shot-ncs1-p14) | CBC is "only accepted for MODERATE". |
+| AES-128, AES-192: GCM, CCM | <Pill k="allow" /> | <Pill k="both" /> | §3.3 [p14](#shot-ncs1-p14) | Nonce ≥ 96 bits, unique per key, no short tags: the application's job. |
+| AES-128, AES-192: key wrap (`WRAP`, `WRAP-PAD`) | <Pill k="allow" /> | <Pill k="both" /> | §3.4 KW, KWP [p15](#shot-ncs1-p15) | |
+| Camellia-128, Camellia-192: CTR, CBC, OFB, CFB | <Pill k="allow" /> | <Pill k="both" /> | §2.1 [p11](#shot-ncs1-p11); §3.1 | |
+| `AES-256-GCM` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](#shot-ncs1-p17) | `TLS_AES_256_GCM_SHA384` "for both MODERATE and ADVANCED", and `ECDHE_ECDSA_WITH_AES_256_GCM_SHA384`. |
+| `AES-256-CTR` | <Pill k="allow" /> | <Pill k="both" /> | — | OpenSSL's default random generator, CTR-DRBG (SP 800-90A), runs on it; NCS-1 has no random-generator list, and `lexcipherctl` refuses a policy that leaves CTR-DRBG without AES-256-CTR. |
+| AES-256 and Camellia-256 in every mode above | <Pill k="allow" /> | <Pill k="rec" /> | §2.1 lists them for ADVANCED [p11](#shot-ncs1-p11) | **Recommended:** the ADVANCED key size. NCS-2 states that MODERATE systems may use ADVANCED algorithms ([p10](#shot-ncs2-draft-p10)). |
+| ChaCha20-Poly1305 | <Pill k="allow" /> | <Pill k="rec" /> | absent from §2.1 and §3 | **Recommended:** a 256-bit-key AEAD (RFC 8439) that SSH and many TLS clients use. |
+| ECB, any cipher | <Pill k="deny" /> | | §3.1 lists no ECB [p14](#shot-ncs1-p14) | |
+| DES, 3DES (`DES-EDE3-*`), DESX | <Pill k="deny" /> | | "weak ciphers (e.g., DES or MD5)", Cryptography Standard Template 1-3 ([p05](/docs/profiles/#shot-nca-crypto-template-p05)) | |
+| RC4, RC2, RC5, Blowfish, IDEA, CAST5 | <Pill k="deny" /> | | absent from §2.1 | Legacy. |
+| ChaCha20 without Poly1305, ARIA, SEED, AES-OCB, AES-SIV, AES-GCM-SIV, `AES-*-CBC-HMAC-*` | <Pill k="deny" /> | | absent from §2.1 and §3 | Strong ones have no reason to be enabled; the stitched `CBC-HMAC` ciphers serve only TLS CBC suites. |
+
+## Hash functions
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| SHA2-384, SHA2-512/256, SHA3-256, SHA3-384 | <Pill k="allow" /> | <Pill k="both" /> | §2.3 [p12](#shot-ncs1-p12) | |
+| SHAKE-128, SHAKE-256 | <Pill k="allow" /> | <Pill k="both" /> | §2.3 [p12](#shot-ncs1-p12) | Output ≥ 256 and ≥ 512 bits: chosen by the caller, not checked. |
+| SHA2-256, SHA2-512 | <Pill k="allow" /> | <Pill k="both" /> | §5 [p20](#shot-ncs1-p20): certificates "SHA-2 or SHA-3" | **Strict:** for certificates and other verification only; local RSA and ECDSA signing is limited to the §2.3 hashes (`rsa.sign`, `ec.sign` digests). **Recommended:** every use; NCS-2 adds SHA2-256 at MODERATE ([p14](#shot-ncs2-draft-p14)). |
+| SHA3-512 | <Pill k="allow" /> | <Pill k="rec" /> | §2.3 lists it for ADVANCED | **Recommended:** the ADVANCED hash. |
+| KECCAK-KMAC-128, KECCAK-KMAC-256 | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** the digests behind KMAC (below). |
+| SHA-1, SHA2-224 | <Pill k="deny" /> | | §2.3 lists only SHA2-384 and SHA2-512/256 from SHA-2 | `lexcipherctl` warns that tools using them as identifiers (git, apk, pip) stop working; set them to `audit` in your copy if you need those tools during a transition. |
+| MD5 | <Pill k="deny" /> | | Cryptography Standard Template 1-3 ([p05](/docs/profiles/#shot-nca-crypto-template-p05)) | |
+| MD4, MD2, MDC2, RIPEMD-160, Whirlpool, SM3, BLAKE2, SHA3-224, SHA2-512/224, KECCAK | <Pill k="deny" /> | | absent from §2.3 | |
+
+## MACs
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| HMAC | <Pill k="allow" /> | <Pill k="both" /> | §3.2 [p14](#shot-ncs1-p14) | Rule: digest ≥ 256 bits, key ≥ 16 bytes. Tag ≥ 96 bits is the caller's choice. |
+| CMAC | <Pill k="allow" /> | <Pill k="both" /> | §3.2 [p14](#shot-ncs1-p14) | ≤ 2^48 messages per key: not countable by lexcipher. |
+| GMAC, KMAC-128, KMAC-256 | <Pill k="allow" /> | <Pill k="rec" /> | absent from §3.2 | **Recommended:** NCS-2 adds GMAC and KMAC ([p18](#shot-ncs2-draft-p18)). |
+| Poly1305 (alone), SipHash, BLAKE2 MACs | <Pill k="deny" /> | | absent from §3.2 | ChaCha20-Poly1305 does not need the standalone MAC. |
+
+## Key derivation
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| HKDF (and `HKDF-SHA256/384/512`), `TLS1-PRF`, `X963KDF`, `SSKDF`, `KBKDF` | <Pill k="allow" /> | <Pill k="both" /> | §3.5 [p15](#shot-ncs1-p15): HKDF, IKEv2-KDF, TLS 1.2 KDF, X9.63-KDF, SP 800-56C, SP 800-108 | |
+| `TLS13-KDF` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](#shot-ncs1-p17) | TLS 1.3's HKDF-based key schedule; the accepted TLS 1.3 suite needs it. |
+| `SSHKDF` | <Pill k="allow" /> | <Pill k="both" /> | §4.4 SSH-2 [p18](#shot-ncs1-p18) | The SSH-2 key derivation. |
+| PBKDF2 | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** encrypted private keys (PKCS #8, SP 800-132). Rule: ≥ 600,000 iterations (our choice), salt ≥ 16 bytes, SHA-2. OpenSSL's encoder uses 2048 iterations by default, so pass `-iter` when encrypting a key. |
+| Argon2id | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** password hashing (RFC 9106). |
+| scrypt, PBKDF1, PKCS12KDF, X942KDF, KRB5KDF, SNMPKDF, SRTPKDF, Argon2i, Argon2d | <Pill k="deny" /> | | absent from §3.5 | |
+
+## Random generators
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| CTR-DRBG, HASH-DRBG, HMAC-DRBG, SEED-SRC, JITTER | <Pill k="allow" /> | <Pill k="both" /> | — | NCS-1 has no list. They are SP 800-90A/B generators, and every other algorithm needs one: `lexcipherctl` refuses a policy that denies them all. |
+| TEST-RAND | <Pill k="deny" /> | | — | A deterministic test generator. |
+
+## RSA
+
+| Use | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| Key generation ≥ 3072 bits | <Pill k="allow" /> | <Pill k="both" /> | §2.2 [p12](#shot-ncs1-p12) | Up to 16384 (a bound we set). Strong primes: generated by OpenSSL, not checked. |
+| Public exponent e > 65537 | <Pill k="allow" /> | <Pill k="both" /> | §2.2 [p12](#shot-ncs1-p12) | `min_e: 65539`. The usual e = 65537 is refused at generation; see [the RSA exponent](/docs/profiles/#two-readings-to-know-about). |
+| Signing: RSA-PSS, ≥ 3072 | <Pill k="allow" /> | <Pill k="both" /> | §3.8 [p16](#shot-ncs1-p16) | RSA-DS2 is also listed; OpenSSL has no implementation. |
+| Signing: PKCS #1 v1.5 | <Pill k="deny" /> | | §3.8 lists RSA-PSS and RSA-DS2 only | |
+| Verifying: RSA-PSS, ≥ 3072 | <Pill k="allow" /> | <Pill k="both" /> | §3.8 [p16](#shot-ncs1-p16) | |
+| Verifying: PKCS #1 v1.5, or a key below 3072 | strict <Pill k="deny" />, recommended <Pill k="audit" /> | | §3.8 | **Strict:** chains from most public CAs (`sha256WithRSAEncryption`, RSA-2048 intermediates) fail to verify. **Recommended (compatibility):** allowed and logged, so you can find and replace them. |
+| Encryption: RSA-OAEP, ≥ 3072 | <Pill k="allow" /> | <Pill k="both" /> | §3.7 [p16](#shot-ncs1-p16); §3.6.2 [p15](#shot-ncs1-p15) | |
+| Encryption: PKCS #1 v1.5, raw | <Pill k="deny" /> | | §3.7 lists RSA-OAEP only | |
+| Any RSA key below 3072 | <Pill k="deny" /> | | §2.2, §3.6.2, §3.8 | |
+
+## Finite-field Diffie-Hellman and DSA
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| DH ≥ 3072 (`ffdhe3072` to `ffdhe8192`) | <Pill k="allow" /> | <Pill k="both" /> | §2.2 [p12](#shot-ncs1-p12); §3.6.2 [p15](#shot-ncs1-p15) (RFC 3526) | The 256-bit subgroup `q` is not checked by lexcipher. |
+| DH below 3072 (`ffdhe2048`) | <Pill k="deny" /> | | §2.2 | |
+| DSA | <Pill k="deny" /> | | §3.8 accepts DSA ≥ 3072 (FIPS 186-4) [p16](#shot-ncs1-p16) | **A deliberate exception to "listed means allowed":** lexcipher has no DSA key-size rule, so allowing DSA would also allow DSA-1024; and FIPS 186-5 no longer approves DSA for signing. Allow it in your copy only if you must verify existing DSA-3072 signatures. |
+
+## Elliptic curves, ECDH and ECDSA
+
+| Curve | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| P-256, P-384 | <Pill k="allow" /> | <Pill k="both" /> | §2.2 [p12](#shot-ncs1-p12); ECDH §3.6.2 [p15](#shot-ncs1-p15); ECDSA §3.8 [p16](#shot-ncs1-p16) | 256 to 384-bit keys. |
+| brainpoolP256r1, brainpoolP384r1 | <Pill k="allow" /> | <Pill k="both" /> | §2.2 | |
+| X25519 (Curve25519) | <Pill k="allow" /> | <Pill k="both" /> | §2.2; §3.6.2 | Key exchange. |
+| P-521, brainpoolP512r1 | <Pill k="allow" /> | <Pill k="rec" /> | §2.2 lists them for ADVANCED | **Recommended:** the ADVANCED curves. |
+| X448 (Curve448) | <Pill k="allow" /> | <Pill k="rec" /> | §2.2 lists it for ADVANCED | **Recommended:** the ADVANCED curve. |
+| P-224, secp256k1, every other named curve, explicit parameters | <Pill k="deny" /> | | §2.2 | |
+
+## EdDSA
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| Ed25519, Ed448 | <Pill k="allow" /> | <Pill k="rec" /> | §3.8 names ECDSA only [p16](#shot-ncs1-p16); Curve25519 is in §2.2 and §5.1 | **Recommended:** NCS-2 adds EdDSA (FIPS 186-5) ([p20](#shot-ncs2-draft-p20)). |
+
+## Post-quantum
+
+NCS-1 has no post-quantum algorithms. The NCS-2 draft lists them per level and requires them to be **hybrid** with a classical algorithm ([p15](#shot-ncs2-draft-p15)); SAMA's quantum circular asks for an inventory and a risk assessment ([overview](/docs/profiles/#where-sama-stands-and-where-nca-does)).
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` | <Pill k="allow" /> | <Pill k="rec" /> | NCS-2 [p15](#shot-ncs2-draft-p15) | **Recommended:** hybrid key exchange, each half acceptable at MODERATE. |
+| ML-KEM-512, ML-KEM-768, ML-KEM-1024 | <Pill k="allow" /> | <Pill k="rec" /> | NCS-2 [p15](#shot-ncs2-draft-p15) | **Recommended.** Hybrid use outside TLS is up to the application. |
+| ML-DSA-44, ML-DSA-65, ML-DSA-87; SLH-DSA-SHA2-128s, SLH-DSA-SHAKE-128f, SLH-DSA-SHA2-192s, SLH-DSA-SHAKE-192f | <Pill k="allow" /> | <Pill k="rec" /> | NCS-2 [p15](#shot-ncs2-draft-p15) | **Recommended.** Not offered as TLS signature schemes: NCS-2 requires hybrid, and OpenSSL has no hybrid TLS signature. |
+| Pure ML-KEM TLS groups (`MLKEM512`, `MLKEM768`, `MLKEM1024`) | <Pill k="deny" /> | | NCS-2: hybrid only | |
+| Classic McEliece | — | | NCS-2 | Not in OpenSSL. |
+
+## TLS
+
+| Setting | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| TLS 1.2, TLS 1.3 | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](#shot-ncs1-p17) | "Configuration must not allow downgrading." |
+| SSLv2, SSLv3 | <Pill k="deny" /> | | Template 1-3 ([p05](/docs/profiles/#shot-nca-crypto-template-p05)) | |
+| TLS 1.0, TLS 1.1 | <Pill k="deny" /> | | §4.2 accepts only TLS 1.2 and 1.3 | |
+| TLS 1.3 `TLS_AES_256_GCM_SHA384` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](#shot-ncs1-p17) | "for both MODERATE and ADVANCED". |
+| TLS 1.3 `TLS_AES_128_GCM_SHA256` | <Pill k="allow" /> | <Pill k="rec" /> | §4.2 | **Recommended:** NCS-2 adds it at MODERATE ([p23](#shot-ncs2-draft-p23)). |
+| TLS 1.3 `TLS_CHACHA20_POLY1305_SHA256`, `TLS_AES_128_CCM(_8)_SHA256` | <Pill k="deny" /> | | §4.2 | Not in NCS-1 or NCS-2. |
+| TLS 1.2 `ECDHE-ECDSA-AES256-GCM-SHA384`, `ECDHE-ECDSA-AES128-CCM`, `ECDHE-ECDSA-AES128-CCM8`, `DHE-RSA-AES128-CCM`, `DHE-RSA-AES128-CCM8` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](#shot-ncs1-p17), [p18](#shot-ncs1-p18) | OpenSSL's names for the listed suites. The CCM suites use SHA-256 as the TLS 1.2 PRF hash, which is why SHA2-256 is allowed even in the strict profile (with §5). The listed Camellia-GCM and static ECDH/DH suites do not exist in OpenSSL. |
+| TLS 1.2 `ECDHE-ECDSA-AES128-GCM-SHA256`, `ECDHE-RSA-AES128-GCM-SHA256`, `ECDHE-RSA-AES256-GCM-SHA384` | <Pill k="allow" /> | <Pill k="rec" /> | §4.2 does not list them | **Recommended:** NCS-2 lists them ([p23](#shot-ncs2-draft-p23)); RSA-3072 server certificates are common. |
+| TLS 1.2 CBC suites, RSA key exchange, ChaCha20, ARIA, Camellia-CBC | <Pill k="deny" /> | | §4.2 | |
+| Groups `x25519`, `secp256r1`, `secp384r1`, `brainpoolP256r1tls13`, `brainpoolP384r1tls13`, `ffdhe3072` to `ffdhe8192` | <Pill k="allow" /> | <Pill k="both" /> | §2.2, §3.6.2 | |
+| Groups `secp521r1`, `brainpoolP512r1tls13`, `x448` | <Pill k="allow" /> | <Pill k="rec" /> | §2.2 (ADVANCED) | **Recommended:** the ADVANCED curves. |
+| Signature schemes `ecdsa_secp384r1_sha384`, `ecdsa_brainpoolP384r1tls13_sha384`, `rsa_pss_rsae_sha384`, `rsa_pss_pss_sha384` | <Pill k="allow" /> | <Pill k="both" /> | §3.8 with a §2.3 hash | In TLS 1.3 a P-256 key can only sign with `ecdsa_secp256r1_sha256`, so the **strict** profile cannot use P-256 certificates for TLS 1.3 handshakes. |
+| Signature schemes with SHA-256 and SHA-512, P-521 and brainpoolP512r1 schemes, `ed25519`, `ed448` | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** the SHA-256, SHA-512, ADVANCED-curve and EdDSA additions above. |
+| Signature schemes `rsa_pkcs1_sha256`, `rsa_pkcs1_sha384` | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended (compatibility):** verifying CA chains only; local PKCS #1 v1.5 signing stays denied (`lexcipherctl` warns about exactly this). |
+| Certificate chain signatures: SHA-2 or SHA-3 | <Pill k="allow" /> | <Pill k="both" /> | §5 [p20](#shot-ncs1-p20) | `x509.chain_signature`, enforced by [`lexcipher-guard`](/docs/openssl/guard/). |
+
+## The profiles
+
+Build either with [`lexcipherctl build`](/docs/policy/compiling-and-signing/). Every `control:` field names the NCS-1 clause; it is kept for reporting and audit events, not compiled into `policy.bin`.
+
+<Tabs>
+  <TabItem label="Strict: ncs-moderate-strict">
+    <Code code={strictYaml} lang="yaml" title="ncs-moderate-strict.yaml" />
+  </TabItem>
+  <TabItem label="Recommended: ncs-moderate">
+    <Code code={recYaml} lang="yaml" title="ncs-moderate.yaml" />
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="What breaks, and what lexcipherctl warns about">
+Both profiles deny SHA-1 and SHA2-224 (tools that use them as identifiers stop working), and the strict profile denies AES-256-CBC (OpenSSL TLS servers encrypt session tickets with it: disable tickets with `SSL_OP_NO_TICKET`, or use the recommended profile). `lexcipherctl validate` prints these as warnings; they never stop a build. Roll out with the [operations checklist](/docs/operations/) and watch the [audit events](/docs/operations/audit-events/) first.
+</Aside>
+
+## NCS-1 pages cited
+
+<Shot id="ncs1-p11" src={p11} caption="NCS-1:2020, page 11: §2.1 symmetric ciphers" />
+<Shot id="ncs1-p12" src={p12} caption="NCS-1:2020, page 12: §2.2 asymmetric, §2.3 hash functions" />
+<Shot id="ncs1-p13" src={p13} caption="NCS-1:2020, page 13: §2.4 lightweight cryptography" />
+<Shot id="ncs1-p14" src={p14} caption="NCS-1:2020, page 14: §3.1 modes, §3.2 MAC, §3.3 AEAD" />
+<Shot id="ncs1-p15" src={p15} caption="NCS-1:2020, page 15: §3.4 key wrap, §3.5 KDF, §3.6 key exchange" />
+<Shot id="ncs1-p16" src={p16} caption="NCS-1:2020, page 16: §3.7 hybrid encryption, §3.8 signatures" />
+<Shot id="ncs1-p17" src={p17} caption="NCS-1:2020, page 17: §4.2 TLS" />
+<Shot id="ncs1-p18" src={p18} caption="NCS-1:2020, page 18: §4.2 TLS (cont.), §4.4 SSH" />
+<Shot id="ncs1-p19" src={p19} caption="NCS-1:2020, page 19: §4 protocols (cont.)" />
+<Shot id="ncs1-p20" src={p20} caption="NCS-1:2020, page 20: §5 PKI" />
+<Shot id="ncs1-p21" src={p21} caption="NCS-1:2020, page 21: §6.1 key lifetime and modules" />
+
+### NCS-2:2025 draft pages cited (not in force)
+
+<Shot id="ncs2-draft-p10" src={d10} caption="NCS-2:2025 draft, page 10: level rule" />
+<Shot id="ncs2-draft-p14" src={d14} caption="NCS-2:2025 draft, page 14: hashes, RSA and DH" />
+<Shot id="ncs2-draft-p15" src={d15} caption="NCS-2:2025 draft, page 15: curves and post-quantum" />
+<Shot id="ncs2-draft-p18" src={d18} caption="NCS-2:2025 draft, page 18: MACs" />
+<Shot id="ncs2-draft-p20" src={d20} caption="NCS-2:2025 draft, page 20: signatures (ECDSA and EdDSA)" />
+<Shot id="ncs2-draft-p23" src={d23} caption="NCS-2:2025 draft, page 23: TLS" />

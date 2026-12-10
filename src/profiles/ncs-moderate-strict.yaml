@@ -1,0 +1,104 @@
+# NCA National Cryptographic Standards (NCS-1:2020), MODERATE level (128-bit security): STRICT.
+# Only what NCS-1 lists for MODERATE, plus TLS_AES_256_GCM_SHA384, which §4.2 accepts "for both
+# MODERATE and ADVANCED". Everything else is denied. Each entry cites its clause.
+# Where a listed item technically needs something §2.3 does not list, the comment says so.
+# Source and method: https://lexcipher-sec.github.io/docs/profiles/ncs-moderate/
+schema_version: 1
+profile_id: ncs-moderate-strict
+epoch: 1
+validity: { days: 90 }
+backend: default            # NCS-1 does not require FIPS 140
+min_openssl: "3.5"
+default_action: deny        # NCS-1 is a whitelist: what it does not list is not accepted
+standard_ref: "NCA NCS-1:2020, MODERATE level (strict)"
+
+tls:
+  mode: enforce
+  min_protocol: TLSv1.2               # §4.2: TLS 1.2 and TLS 1.3 only
+  tls13_ciphersuites:
+    - TLS_AES_256_GCM_SHA384          # §4.2: "for both MODERATE and ADVANCED"
+  tls12_ciphers:                      # §4.2 (the CCM suites use SHA-256 as the TLS 1.2 PRF hash)
+    - ECDHE-ECDSA-AES256-GCM-SHA384
+    - ECDHE-ECDSA-AES128-CCM
+    - ECDHE-ECDSA-AES128-CCM8
+    - DHE-RSA-AES128-CCM
+    - DHE-RSA-AES128-CCM8
+  groups:
+    - x25519                          # §2.2 Curve25519, §3.6.2 ECDH
+    - secp256r1                       # §2.2 P-256
+    - secp384r1                       # §2.2 P-384
+    - brainpoolP256r1tls13            # §2.2
+    - brainpoolP384r1tls13            # §2.2
+    - ffdhe3072                       # §2.2, §3.6.2: DH >= 3072
+    - ffdhe4096
+    - ffdhe6144
+    - ffdhe8192
+  signature_algorithms:               # §3.8 with a §2.3 hash: only the SHA-384 schemes qualify
+    - ecdsa_secp384r1_sha384
+    - ecdsa_brainpoolP384r1tls13_sha384
+    - rsa_pss_rsae_sha384
+    - rsa_pss_pss_sha384
+
+x509:
+  chain_signature:
+    digests: [SHA2-256, SHA2-384, SHA2-512, SHA2-512/256, SHA3-256, SHA3-384]
+    mode: enforce
+    control: "NCS-1 §5: certificates per RFC 5280, signed with SHA-2 or SHA-3"
+
+crypto:
+  algorithms:
+    digests:
+      allow: [SHA2-384, SHA2-512/256, SHA3-256, SHA3-384, SHAKE-128, SHAKE-256,   # §2.3
+              SHA2-256, SHA2-512]   # §5 accepts SHA-2 in certificates; signing is limited below
+    ciphers:
+      allow: ['AES-128-*', 'AES-192-*', AES-256-GCM, AES-256-CTR,
+              'CAMELLIA-128-*', 'CAMELLIA-192-*']
+      # §2.1 AES and Camellia 128/192; §3.1 CTR, CBC, XTS, OFB, CFB; §3.3 GCM, CCM; §3.4 KW, KWP.
+      # AES-256-GCM: §4.2 TLS_AES_256_GCM_SHA384 and ECDHE_ECDSA_WITH_AES_256_GCM_SHA384.
+      # AES-256-CTR: OpenSSL's default random generator (CTR-DRBG, SP 800-90A) needs it.
+      deny: [AES-128-ECB, AES-192-ECB, CAMELLIA-128-ECB, CAMELLIA-192-ECB,      # §3.1: no ECB
+             AES-128-CBC-HMAC-SHA1, AES-128-CBC-HMAC-SHA256,                    # SHA-1 / TLS-only
+             AES-128-OCB, AES-192-OCB, AES-128-GCM-SIV, AES-192-GCM-SIV,         # not in §3
+             AES-128-SIV, AES-192-SIV]
+    macs:      { allow: [HMAC, CMAC] }                                         # §3.2
+    kdfs:      { allow: [HKDF, HKDF-SHA256, HKDF-SHA384, HKDF-SHA512,          # §3.5 HKDF
+                         TLS13-KDF,                                            # §4.2 TLS 1.3 (HKDF)
+                         TLS1-PRF, X963KDF, SSKDF, KBKDF,                      # §3.5
+                         SSHKDF] }                                             # §4.4 SSH-2
+    rand:      { allow: [CTR-DRBG, HASH-DRBG, HMAC-DRBG, SEED-SRC, JITTER] }   # no NCS-1 list; needed
+    keymgmt:   { allow: [RSA, RSA-PSS, EC, DH, X25519, HKDF, TLS1-PRF, HMAC, CMAC] }
+    key_exchange: { allow: [ECDH, X25519, DH, HKDF, TLS1-PRF] }               # §3.6
+    signatures:
+      allow: [RSA, RSA-SHA2-384, RSA-SHA2-512/256, RSA-SHA3-256, RSA-SHA3-384,   # §3.8 RSA-PSS
+              ECDSA, ECDSA-SHA2-384, ECDSA-SHA3-256, ECDSA-SHA3-384,             # §3.8 ECDSA
+              RSA-SHA2-256, RSA-SHA2-512, ECDSA-SHA2-256, ECDSA-SHA2-512,        # §5 certificates
+              HMAC, CMAC]
+    asym_ciphers: { allow: [RSA] }                                             # §3.7 RSA-OAEP
+
+  rsa:
+    keygen: { min_bits: 3072, max_bits: 16384, min_e: 65539, mode: enforce,
+              control: "NCS-1 §2.2: RSA >= 3072 bits, e > 65537 (strictly greater)" }
+    sign:   { min_bits: 3072, paddings: [pss], digests: [SHA2-384, SHA2-512/256, SHA3-256, SHA3-384],
+              mode: enforce, control: "NCS-1 §3.8: RSA-PSS with a 3072-bit modulus" }
+    verify: { min_bits: 3072, max_bits: 16384, paddings: [pss], mode: enforce,
+              control: "NCS-1 §3.8: RSA-PSS (PKCS #1 v1.5 is not listed)" }
+    asym_cipher: { min_bits: 3072, paddings: [oaep], mode: enforce,
+                   control: "NCS-1 §3.7 RSA-OAEP; §3.6.2 RSA key establishment >= 3072" }
+  ec:
+    keygen:  { curves: [P-256, P-384, brainpoolP256r1, brainpoolP384r1], mode: enforce,
+               control: "NCS-1 §2.2" }
+    sign:    { curves: [P-256, P-384, brainpoolP256r1, brainpoolP384r1],
+               digests: [SHA2-384, SHA2-512/256, SHA3-256, SHA3-384], mode: enforce,
+               control: "NCS-1 §3.8: ECDSA, 256 to 384-bit keys, §2.3 hashes" }
+    verify:  { curves: [P-256, P-384, brainpoolP256r1, brainpoolP384r1], mode: enforce,
+               control: "NCS-1 §3.8; §5 certificates" }
+    keyexch: { curves: [P-256, P-384, brainpoolP256r1, brainpoolP384r1], mode: enforce,
+               control: "NCS-1 §3.6.2: ECDH, 256 to 384-bit keys" }
+  dh:
+    keygen:  { min_bits: 3072, max_bits: 8192, mode: enforce, control: "NCS-1 §2.2: DH >= 3072" }
+    keyexch: { min_bits: 3072, max_bits: 8192, mode: enforce, control: "NCS-1 §3.6.2: DH >= 3072" }
+  hmac:   { min_digest_bits: 256, min_key_len: 16, mode: enforce,
+            control: "NCS-1 §3.2: HMAC with §2.3 hashes" }
+
+audit:
+  enabled: true

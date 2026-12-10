@@ -180,6 +180,14 @@ header.header {
 .lx-pill.accepted { color: var(--lx-allow); background: var(--lx-allow-bg); }
 .lx-pill.proposed { color: var(--lx-audit); background: var(--lx-audit-bg); }
 .lx-pill.superseded { color: #64748b; }
+.lx-pill.allow { color: var(--lx-allow); background: var(--lx-allow-bg); }
+.lx-pill.audit { color: var(--lx-audit); background: var(--lx-audit-bg); }
+.lx-pill.deny { color: #B91C1C; background: #FBE3E1; }
+.lx-pill.rec { color: #1D4ED8; background: #DBEAFE; }
+/* a cited page of a source document */
+.lx-shot { margin: 1.25rem 0; border: 2px solid var(--sl-color-gray-5); border-radius: var(--lx-sketch); background: #fff; padding: 8px; }
+.lx-shot img { width: 100%; height: auto; display: block; }
+.lx-shot figcaption { font: 0.8rem/1.5 var(--sl-font-mono); color: #64748b; padding: 8px 4px 2px; }
 
 /* scene drawings inside tables stay small */
 .sl-markdown-content td img {

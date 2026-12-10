@@ -1,0 +1,20 @@
+---
+/**
+ * A page of a source document, cited by id: link to it with `#shot-<id>`.
+ *   <Shot id="ncs1-p11" src={ncs1p11} caption="NCS-1:2020, page 11: §2.1 symmetric ciphers" />
+ */
+import { Image } from 'astro:assets';
+import type { ImageMetadata } from 'astro';
+
+interface Props {
+  id: string;
+  src: ImageMetadata;
+  caption: string;
+}
+const { id, src, caption } = Astro.props;
+---
+
+<figure class="lx-shot" id={`shot-${id}`}>
+  <Image src={src} alt={caption} loading="lazy" widths={[640, 1100]} sizes="(max-width: 900px) 100vw, 900px" />
+  <figcaption>{id}: {caption}</figcaption>
+</figure>

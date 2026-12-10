@@ -1,0 +1,73 @@
+---
+/** How every algorithm in the NCS-1 profiles was decided: listed → allow; explicitly not accepted → deny; strong with a reason → allow, Recommended; anything else → deny. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1110 360" xml:space="preserve" role="img" aria-label="Each algorithm goes through three questions. Listed by NCS-1 at this level: allow, citing the clause. Otherwise, explicitly not accepted: deny, quoting the text. Otherwise, strong and with a reason to use it: allow, marked Recommended. Otherwise: deny, because NCS-1 is a whitelist.">
+    <defs>
+      <filter id="df-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="df-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .df-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .df-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .df-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .df-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .df-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#df-rough)">
+      <rect class="df-box" x="20" y="170" width="140" height="60" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="df-box" d="M205 200 L300 138 L395 200 L300 262 Z" style="fill:#FEF3C7"></path>
+      <path class="df-box" d="M465 200 L560 138 L655 200 L560 262 Z" style="fill:#FEF3C7"></path>
+      <path class="df-box" d="M725 200 L820 138 L915 200 L820 262 Z" style="fill:#FEF3C7"></path>
+      <rect x="215" y="36" width="170" height="64" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="475" y="36" width="170" height="64" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <rect x="735" y="36" width="170" height="64" rx="8" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="2.2"></rect>
+      <rect x="960" y="168" width="130" height="64" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <path class="df-ln" d="M160 200 L203 200" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M395 200 L463 200" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M655 200 L723 200" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M915 200 L958 200" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M300 138 L300 102" style="stroke:#047857" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M560 138 L560 102" style="stroke:#B91C1C" marker-end="url(#df-ah)"></path>
+      <path class="df-ln" d="M820 138 L820 102" style="stroke:#1D4ED8" marker-end="url(#df-ah)"></path>
+    </g>
+
+    <text x="90" y="198" class="df-t" text-anchor="middle" font-weight="700">algorithm</text>
+    <text x="90" y="218" class="df-ts" text-anchor="middle">e.g. SHA2-256</text>
+
+    <text x="300" y="196" class="df-ts" text-anchor="middle">listed by</text>
+    <text x="300" y="214" class="df-ts" text-anchor="middle">NCS-1 here?</text>
+    <text x="560" y="196" class="df-ts" text-anchor="middle">explicitly</text>
+    <text x="560" y="214" class="df-ts" text-anchor="middle">not accepted?</text>
+    <text x="820" y="196" class="df-ts" text-anchor="middle">strong, with</text>
+    <text x="820" y="214" class="df-ts" text-anchor="middle">a reason?</text>
+
+    <text x="310" y="126" class="df-lbl">yes</text>
+    <text x="570" y="126" class="df-lbl">yes</text>
+    <text x="830" y="126" class="df-lbl">yes</text>
+    <text x="418" y="190" class="df-lbl">no</text>
+    <text x="678" y="190" class="df-lbl">no</text>
+    <text x="926" y="190" class="df-lbl">no</text>
+
+    <text x="300" y="64" class="df-t" text-anchor="middle" font-weight="700" style="fill:#047857">allow</text>
+    <text x="300" y="86" class="df-ts" text-anchor="middle">cite the clause</text>
+    <text x="560" y="64" class="df-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">deny</text>
+    <text x="560" y="86" class="df-ts" text-anchor="middle">quote the text</text>
+    <text x="820" y="64" class="df-t" text-anchor="middle" font-weight="700" style="fill:#1D4ED8">allow</text>
+    <text x="820" y="86" class="df-ts" text-anchor="middle">Recommended + why</text>
+    <text x="1025" y="196" class="df-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">deny</text>
+    <text x="1025" y="218" class="df-ts" text-anchor="middle">not listed</text>
+
+    <text x="300" y="296" class="df-lbl" text-anchor="middle">§2.1 AES-128</text>
+    <text x="300" y="314" class="df-lbl" text-anchor="middle">§4.2 TLS_AES_256_GCM_SHA384</text>
+    <text x="560" y="296" class="df-lbl" text-anchor="middle">"Not accepted for ADVANCED"</text>
+    <text x="560" y="314" class="df-lbl" text-anchor="middle">"weak ciphers (e.g., DES or MD5)"</text>
+    <text x="820" y="296" class="df-lbl" text-anchor="middle">named by the NCS-2 draft, or</text>
+    <text x="820" y="314" class="df-lbl" text-anchor="middle">the next level's key size</text>
+    <text x="1025" y="296" class="df-lbl" text-anchor="middle">RC4, P-224,</text>
+    <text x="1025" y="314" class="df-lbl" text-anchor="middle">TLS 1.1 …</text>
+  </svg>
+  <figcaption>NCS-1 is a whitelist: what it does not list is not accepted. A strong algorithm it does not list is allowed only with a stated reason, and marked Recommended.</figcaption>
+</figure>
