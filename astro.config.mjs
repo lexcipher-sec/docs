@@ -20,11 +20,17 @@ export default defineConfig({
       customCss: ['./src/styles/lexcipher.css'],
       // Every internal link and anchor is checked at build time: a broken link fails the build.
       plugins: [starlightLinksValidator()],
+      // One group per folder under src/content/docs/. Each group lists its pages itself
+      // (ordered by `sidebar.order` in each page's frontmatter), so a section is added or
+      // grown by adding files, without touching this config.
       sidebar: [
-        {
-          label: 'Start here',
-          items: [{ slug: 'start/what-is-lexcipher' }, { slug: 'start/about-these-docs' }],
-        },
+        { label: 'Start here', autogenerate: { directory: 'start' } },
+        { label: 'Policy', autogenerate: { directory: 'policy' } },
+        { label: 'lexcipher-openssl', autogenerate: { directory: 'openssl' } },
+        { label: 'lexcipher-java', autogenerate: { directory: 'java' } },
+        { label: 'Testing and performance', autogenerate: { directory: 'testing' } },
+        { label: 'Operations', autogenerate: { directory: 'operations' } },
+        { label: 'Decisions', collapsed: true, autogenerate: { directory: 'decisions' } },
       ],
     }),
   ],
