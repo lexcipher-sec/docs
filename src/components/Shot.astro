@@ -1,7 +1,7 @@
 ---
 /**
- * A page of a source document, cited by id: link to it with `#shot-<id>`.
- *   <Shot id="ncs1-p11" src={ncs1p11} caption="NCS-1:2020, page 11: §2.1 symmetric ciphers" />
+ * A page of a source document. Put the anchor in the page itself, so the link checker sees it:
+ *   <div id="shot-ncs1-p11"><Shot id="ncs1-p11" src={ncs1p11} caption="NCS-1:2020, page 11: …" /></div>
  */
 import { Image } from 'astro:assets';
 import type { ImageMetadata } from 'astro';
@@ -14,7 +14,7 @@ interface Props {
 const { id, src, caption } = Astro.props;
 ---
 
-<figure class="lx-shot" id={`shot-${id}`}>
+<figure class="lx-shot">
   <Image src={src} alt={caption} loading="lazy" widths={[640, 1100]} sizes="(max-width: 900px) 100vw, 900px" />
   <figcaption>{id}: {caption}</figcaption>
 </figure>
