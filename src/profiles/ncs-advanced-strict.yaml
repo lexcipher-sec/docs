@@ -1,0 +1,73 @@
+# NCA National Cryptographic Standards (NCS-1:2020), ADVANCED level (256-bit security): STRICT.
+# Only what NCS-1 lists for ADVANCED; what it says is "Not accepted for ADVANCED" is denied.
+# Where a listed item technically needs something NCS-1 rejects at this level, the comment says
+# what this profile does about it.
+# Source and method: https://lexcipher-sec.github.io/docs/profiles/ncs-advanced/
+schema_version: 1
+profile_id: ncs-advanced-strict
+epoch: 1
+validity: { days: 90 }
+backend: default            # §6.1: ADVANCED keys must live in hardware modules (see the docs page)
+min_openssl: "3.5"
+default_action: deny        # NCS-1 is a whitelist: what it does not list is not accepted
+standard_ref: "NCA NCS-1:2020, ADVANCED level (strict)"
+
+tls:
+  mode: enforce
+  min_protocol: TLSv1.3     # §4.2 lists TLS 1.2 only with the AES-256-CCM suites, which need
+                            # SHA-256 (TLS 1.2 PRF); §2.3 rejects SHA-2 at ADVANCED. See the page.
+  tls13_ciphersuites:
+    - TLS_AES_256_GCM_SHA384          # §4.2 (its key schedule needs SHA2-384, allowed below)
+  groups:
+    - secp521r1                       # §2.2 P-521, §3.6.2 ECDH with a 512-bit key
+    - brainpoolP512r1tls13            # §2.2
+    - x448                            # §2.2 Curve448, §3.6.2
+  signature_algorithms:
+    - ecdsa_secp521r1_sha512          # §3.8 ECDSA with a 512-bit key (TLS binds it to SHA-512)
+    - ecdsa_brainpoolP512r1tls13_sha512
+
+x509:
+  chain_signature:
+    digests: [SHA3-512, SHA2-512, SHA2-384]
+    mode: enforce
+    control: "NCS-1 §5: SHA-2 or SHA-3, matched to the key; §5.1 CA keys include P-384"
+
+crypto:
+  algorithms:
+    digests:
+      allow: [SHA3-512,     # §2.3: the only hash listed for ADVANCED
+              SHA2-384,     # only because §4.2 names TLS_AES_256_GCM_SHA384; §5.1 P-384 CAs
+              SHA2-512]     # only because §3.8 ECDSA P-521 is bound to SHA-512 in TLS, and §5
+    ciphers:
+      allow: [AES-256-CTR, AES-256-OFB, AES-256-CFB, AES-256-CFB1, AES-256-CFB8, AES-256-XTS,
+              AES-256-GCM, AES-256-CCM, AES-256-WRAP, AES-256-WRAP-PAD, AES-256-WRAP-INV,
+              AES-256-WRAP-PAD-INV,                                          # §2.1, §3.1, §3.3, §3.4
+              CAMELLIA-256-CTR, CAMELLIA-256-OFB, CAMELLIA-256-CFB, CAMELLIA-256-CFB1,
+              CAMELLIA-256-CFB8]                                             # §2.1, §3.1
+      # CBC: §3.1 "only accepted for MODERATE". lexcipherctl warns: OpenSSL TLS servers encrypt
+      # session tickets with AES-256-CBC, so disable tickets (SSL_OP_NO_TICKET).
+    macs:      { allow: [HMAC, CMAC] }                                       # §3.2
+    kdfs:      { allow: [HKDF, HKDF-SHA384, HKDF-SHA512, TLS13-KDF,           # §3.5, §4.2
+                         X963KDF, SSKDF, KBKDF, SSHKDF] }                    # §3.5, §4.4
+    rand:      { allow: [CTR-DRBG, HASH-DRBG, HMAC-DRBG, SEED-SRC, JITTER] } # no NCS-1 list; needed
+    keymgmt:   { allow: [EC, X448, HKDF, HMAC, CMAC] }
+    key_exchange: { allow: [ECDH, X448, HKDF] }                              # §3.6.2
+    signatures:
+      allow: [ECDSA, ECDSA-SHA3-512, ECDSA-SHA2-512,                         # §3.8
+              ECDSA-SHA2-384,                                                # §5.1 P-384 CA chains
+              HMAC, CMAC]
+
+  ec:
+    keygen:  { curves: [P-521, brainpoolP512r1], mode: enforce,
+               control: "NCS-1 §2.2: P-521, BrainpoolP512r1 (Curve448 is X448)" }
+    sign:    { curves: [P-521, brainpoolP512r1], mode: enforce,
+               control: "NCS-1 §3.8: ECDSA with a 512-bit key" }
+    verify:  { curves: [P-521, brainpoolP512r1, P-384, brainpoolP384r1], mode: enforce,
+               control: "NCS-1 §3.8; §5.1 CA keys (P-384, BrainpoolP384r1) are not tied to a level" }
+    keyexch: { curves: [P-521, brainpoolP512r1], mode: enforce,
+               control: "NCS-1 §3.6.2: ECDH with a 512-bit key" }
+  hmac:   { min_digest_bits: 384, min_key_len: 32, mode: enforce,
+            control: "NCS-1 §3.2; 384 because TLS_AES_256_GCM_SHA384 (§4.2) uses HMAC-SHA-384" }
+
+audit:
+  enabled: true

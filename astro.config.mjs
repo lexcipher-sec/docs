@@ -26,6 +26,7 @@ export default defineConfig({
       sidebar: [
         { label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
         { label: 'Policy', items: [{ autogenerate: { directory: 'policy' } }] },
+        { label: 'Compliance profiles', items: [{ autogenerate: { directory: 'profiles' } }] },
         { label: 'lexcipher-openssl', items: [{ autogenerate: { directory: 'openssl' } }] },
         { label: 'lexcipher-java', items: [{ autogenerate: { directory: 'java' } }] },
         { label: 'Testing and performance', items: [{ autogenerate: { directory: 'testing' } }] },

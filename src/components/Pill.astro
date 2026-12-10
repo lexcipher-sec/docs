@@ -1,0 +1,22 @@
+---
+/**
+ * A decision or variant marker for the profile tables.
+ *   <Pill k="allow" />  <Pill k="deny" />  <Pill k="audit" />
+ *   <Pill k="both" />   (in the strict and the recommended profile)
+ *   <Pill k="rec" />    (in the recommended profile only)
+ */
+interface Props {
+  k: 'allow' | 'deny' | 'audit' | 'both' | 'rec';
+}
+const { k } = Astro.props;
+const text = {
+  allow: 'allow',
+  deny: 'deny',
+  audit: 'audit',
+  both: 'strict + recommended',
+  rec: 'Recommended',
+}[k];
+const cls = { allow: 'allow', deny: 'deny', audit: 'audit', both: 'allow', rec: 'rec' }[k];
+---
+
+<span class={`lx-pill ${cls}`}>{text}</span>

@@ -1,0 +1,162 @@
+---
+title: NCS-1 ADVANCED
+description: 'Every algorithm in ncs-advanced-strict and ncs-advanced, its decision, and the NCS-1:2020 clause it comes from, with the YAML of both profiles.'
+sidebar:
+  order: 2
+---
+
+import { Aside, Code, Tabs, TabItem } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import Shot from '../../../components/Shot.astro';
+import Pill from '../../../components/Pill.astro';
+
+import strictYaml from '../../../profiles/ncs-advanced-strict.yaml?raw';
+import recYaml from '../../../profiles/ncs-advanced.yaml?raw';
+
+import d13 from '../../../assets/compliance/ncs2-draft-p13.png';
+import d14 from '../../../assets/compliance/ncs2-draft-p14.png';
+import d15 from '../../../assets/compliance/ncs2-draft-p15.png';
+import d17 from '../../../assets/compliance/ncs2-draft-p17.png';
+import d18 from '../../../assets/compliance/ncs2-draft-p18.png';
+import d19 from '../../../assets/compliance/ncs2-draft-p19.png';
+import d20 from '../../../assets/compliance/ncs2-draft-p20.png';
+import d23 from '../../../assets/compliance/ncs2-draft-p23.png';
+
+<DeebSays title="In short">
+ADVANCED is NCS-1's 256-bit level, required for example for data classified Secret or Top Secret (DCC-1 2-5-1-1), for cloud providers and tenants (CCC-2 2-7-P-1-1, 2-7-T-1-1) and for telework connections (TCC-1 2-7-1-1). It is short: AES-256 and Camellia-256, P-521, BrainpoolP512r1, Curve448, SHA3-512, and **no RSA, no finite-field DH, no SHA-2**. **`ncs-advanced-strict`** allows exactly that; **`ncs-advanced`** adds strong algorithms NCS-1 does not list, never one it rejects.
+</DeebSays>
+
+In every table, **In** says which profile allows the row: <Pill k="both" /> means both profiles, <Pill k="rec" /> means `ncs-advanced` only. The NCS-1 page links open the screenshots on the [MODERATE page](/docs/profiles/ncs-moderate/#ncs-1-pages-cited) (the same pages cover both levels). "NCS-2" always means the **NCS-2:2025 consultation draft**, which is not in force.
+
+<Aside type="caution" title="Where NCS-1 contradicts itself at ADVANCED">
+Three items NCS-1 lists for ADVANCED cannot work with only what it accepts at ADVANCED. Both profiles say so, and do this:
+
+- **`TLS_AES_256_GCM_SHA384`** (§4.2) runs its key schedule and transcript on SHA-384, which §2.3 says is "Not accepted for ADVANCED". The profiles allow `SHA2-384`, and say why in the YAML. Without it, the only TLS 1.3 suite NCS-1 accepts would not run (`lexcipherctl` refuses the policy).
+- **ECDSA with a 512-bit key** (§3.8): in TLS 1.3 a P-521 key can only sign with `ecdsa_secp521r1_sha512`, which uses SHA-512. §5 accepts SHA-2 for certificates "matched to key strength". The profiles allow `SHA2-512`.
+- **The TLS 1.2 suites** `ECDHE_ECDSA_WITH_AES_256_CCM` and `…_CCM_8` (§4.2) use SHA-256 as the TLS 1.2 PRF hash. Allowing SHA-256 would open it to every use, so the **strict** profile does not offer TLS 1.2 at all (TLS 1.3 only). The **recommended** profile offers TLS 1.2 with `ECDHE-ECDSA-AES256-GCM-SHA384`, which uses SHA-384 and which NCS-2 lists at ADVANCED.
+
+A lexcipher digest rule is global: once `SHA2-384` and `SHA2-512` are allowed, any caller can use them. The signing rules (`ec.sign`) and the TLS lists limit where they appear; the audit log shows every use.
+</Aside>
+
+## Symmetric ciphers and modes
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| AES-256: CTR, OFB, CFB, XTS | <Pill k="allow" /> | <Pill k="both" /> | §2.1 [p11](/docs/profiles/ncs-moderate/#shot-ncs1-p11); §3.1 [p14](/docs/profiles/ncs-moderate/#shot-ncs1-p14) | |
+| AES-256: GCM, CCM; key wrap (`WRAP`, `WRAP-PAD`) | <Pill k="allow" /> | <Pill k="both" /> | §3.3, §3.4 | |
+| Camellia-256: CTR, OFB, CFB | <Pill k="allow" /> | <Pill k="both" /> | §2.1; §3.1 | |
+| CBC, any cipher | <Pill k="deny" /> | | §3.1: CBC "only accepted for MODERATE" | OpenSSL TLS servers encrypt session tickets with AES-256-CBC: disable tickets (`SSL_OP_NO_TICKET`). `lexcipherctl` warns about this. |
+| AES-128, AES-192, Camellia-128, Camellia-192 | <Pill k="deny" /> | | §2.1.2 (256 only) | |
+| ChaCha20-Poly1305 | <Pill k="allow" /> | <Pill k="rec" /> | absent from §2.1 and §3 | **Recommended:** a 256-bit-key AEAD (RFC 8439). |
+| ECB, DES, 3DES, RC4, Blowfish, IDEA, SOSEMANUK, and everything denied at [MODERATE](/docs/profiles/ncs-moderate/#symmetric-ciphers-and-modes) | <Pill k="deny" /> | | §2.1.1 "Not accepted for ADVANCED" (SOSEMANUK); Template 1-3 | |
+
+## Hash functions
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| SHA3-512 | <Pill k="allow" /> | <Pill k="both" /> | §2.3 [p12](/docs/profiles/ncs-moderate/#shot-ncs1-p12): the only hash listed | |
+| SHA2-384 | <Pill k="allow" /> | <Pill k="both" /> | §4.2 `TLS_AES_256_GCM_SHA384`; §5.1 P-384 CA keys | **Only for these.** §2.3 says SHA-2 is "Not accepted for ADVANCED"; see the caution above. NCS-2 accepts SHA-384 "whenever any other accepted hash function for ADVANCED cannot be implemented" ([p14](#shot-ncs2-draft-p14)). |
+| SHA2-512 | <Pill k="allow" /> | <Pill k="both" /> | §3.8 ECDSA P-521 in TLS; §5 [p20](/docs/profiles/ncs-moderate/#shot-ncs1-p20) | The same conflict. NCS-2 lists SHA2-512 at ADVANCED ([p14](#shot-ncs2-draft-p14)). |
+| SHAKE-256 | <Pill k="allow" /> | <Pill k="rec" /> | §2.3 lists it for MODERATE only | **Recommended:** NCS-2 moves SHAKE256 to ADVANCED ([p14](#shot-ncs2-draft-p14)); Ed448 is built on it. |
+| KECCAK-KMAC-256 | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** the digest behind KMAC-256. |
+| SHA2-256, SHA2-512/256, SHA3-256, SHA3-384, SHAKE-128 | <Pill k="deny" /> | | §2.3: SHA-2 "Not accepted for ADVANCED"; the others listed for MODERATE only | |
+| SHA-1, SHA2-224, MD5 and the rest | <Pill k="deny" /> | | as at MODERATE | |
+
+## MACs and key derivation
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| HMAC | <Pill k="allow" /> | <Pill k="both" /> | §3.2 [p14](/docs/profiles/ncs-moderate/#shot-ncs1-p14) | Rule: digest ≥ 384 bits (TLS's HMAC-SHA-384), key ≥ 32 bytes. |
+| CMAC | <Pill k="allow" /> | <Pill k="both" /> | §3.2 | |
+| GMAC, KMAC-256 | <Pill k="allow" /> | <Pill k="rec" /> | absent from §3.2 | **Recommended:** NCS-2 adds them ([p18](#shot-ncs2-draft-p18)). |
+| HKDF (`HKDF-SHA384`, `HKDF-SHA512`), `X963KDF`, `SSKDF`, `KBKDF` | <Pill k="allow" /> | <Pill k="both" /> | §3.5 [p15](/docs/profiles/ncs-moderate/#shot-ncs1-p15) | |
+| `TLS13-KDF` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 | TLS 1.3's key schedule. |
+| `SSHKDF` | <Pill k="allow" /> | <Pill k="both" /> | §4.4 SSH-2 | |
+| `TLS1-PRF` | <Pill k="allow" /> | <Pill k="rec" /> | §3.5 (TLS 1.2 KDF) | **Recommended** only, because only the recommended profile offers TLS 1.2. |
+| PBKDF2, Argon2id | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** encrypted private keys (PBKDF2 with SHA2-512 or SHA3-512, ≥ 600,000 iterations, our choice) and password hashing (RFC 9106). |
+
+## Random generators
+
+The same as at [MODERATE](/docs/profiles/ncs-moderate/#random-generators): CTR-DRBG, HASH-DRBG, HMAC-DRBG, SEED-SRC and JITTER are allowed in both profiles. NCS-1 has no list, and every other algorithm needs one.
+
+## RSA, finite-field DH, DSA
+
+| Algorithm | Decision | In | Basis |
+|---|---|---|---|
+| RSA of any size: encryption, signatures, key establishment, RSA-OAEP, RSA-PSS | <Pill k="deny" /> | | §2.2, §3.6.2, §3.7, §3.8: "Not accepted for ADVANCED" |
+| Finite-field DH, DSA, DLIES | <Pill k="deny" /> | | §2.2, §3.6.2, §3.7, §3.8 |
+
+Nothing that uses RSA works under these profiles, including verifying RSA-signed certificates: an ADVANCED deployment needs an EC (or Curve448) PKI. §5.1 still lists RSA ≥ 4096 for root CAs without naming a level; the profiles follow the explicit "Not accepted for ADVANCED" of §2.2 and §3.8.
+
+## Elliptic curves, ECDH and ECDSA
+
+| Curve | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| P-521, brainpoolP512r1 | <Pill k="allow" /> | <Pill k="both" /> | §2.2 [p12](/docs/profiles/ncs-moderate/#shot-ncs1-p12); ECDH §3.6.2; ECDSA §3.8 ("a 512-bit key") | |
+| X448 (Curve448) | <Pill k="allow" /> | <Pill k="both" /> | §2.2; §3.6.2 | Footnote 3: Curve448 "is accepted for ADVANCED even though it operates at 224-bit security level". |
+| P-384, brainpoolP384r1: verification only | <Pill k="allow" /> | <Pill k="both" /> | §5.1 [p20](/docs/profiles/ncs-moderate/#shot-ncs1-p20): root and issuing CA keys, not tied to a level | Only `ec.verify` accepts them, so a chain with a P-384 CA verifies; nothing local can generate, sign or agree keys on them. |
+| P-256, P-384, brainpoolP256r1, brainpoolP384r1, X25519 for anything else | <Pill k="deny" /> | | §2.2 lists them for MODERATE only | |
+
+## EdDSA
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| Ed448 | <Pill k="allow" /> | <Pill k="rec" /> | §3.8: "ECDSA … with a 512-bit key or Curve448" | **Recommended.** The signature on Curve448 is EdDSA, not ECDSA, so the strict profile reads §3.8 literally and leaves it out. NCS-2 adds EdDSA at ADVANCED ([p20](#shot-ncs2-draft-p20)). |
+| Ed25519 | <Pill k="deny" /> | | Curve25519 is MODERATE only | |
+
+## Post-quantum
+
+| Algorithm | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| ML-KEM-1024, ML-DSA-87, SLH-DSA-SHA2-256s, SLH-DSA-SHAKE-256f | <Pill k="allow" /> | <Pill k="rec" /> | NCS-2 [p15](#shot-ncs2-draft-p15) | **Recommended:** NCS-2's ADVANCED sets. |
+| `X448MLKEM1024` (KEM) | <Pill k="allow" /> | <Pill k="rec" /> | NCS-2: hybrid with classical | **Recommended:** the hybrid whose classical half (Curve448) is acceptable at ADVANCED. OpenSSL 3.5 has no TLS group for it. |
+| TLS groups `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024` | <Pill k="deny" /> | | §2.2 | Their classical halves (X25519, P-256, P-384) are MODERATE only. ADVANCED TLS therefore has no post-quantum group yet. |
+| ML-KEM-512/768, ML-DSA-44/65, the smaller SLH-DSA sets | <Pill k="deny" /> | | NCS-2 lists them for MODERATE | |
+
+## TLS
+
+| Setting | Decision | In | Basis | Note |
+|---|---|---|---|---|
+| TLS 1.3 | <Pill k="allow" /> | <Pill k="both" /> | §4.2 [p17](/docs/profiles/ncs-moderate/#shot-ncs1-p17) | |
+| TLS 1.2 | <Pill k="allow" /> | <Pill k="rec" /> | §4.2 | **Strict: off.** Its listed suites need SHA-256 (see the caution above). |
+| TLS 1.3 `TLS_AES_256_GCM_SHA384` | <Pill k="allow" /> | <Pill k="both" /> | §4.2 | The only TLS 1.3 suite. |
+| TLS 1.2 `ECDHE-ECDSA-AES256-GCM-SHA384` | <Pill k="allow" /> | <Pill k="rec" /> | §4.2 lists it for MODERATE | **Recommended:** NCS-2 lists it at ADVANCED ([p23](#shot-ncs2-draft-p23)), and it uses SHA-384 instead of SHA-256. |
+| TLS 1.2 `ECDHE-ECDSA-AES256-CCM`, `ECDHE-ECDSA-AES256-CCM8` | <Pill k="deny" /> | | §4.2 lists them | They need SHA-256, which ADVANCED rejects; `lexcipherctl` refuses them with SHA-256 denied. |
+| Groups `secp521r1`, `brainpoolP512r1tls13`, `x448` | <Pill k="allow" /> | <Pill k="both" /> | §2.2, §3.6.2 | |
+| Signature schemes `ecdsa_secp521r1_sha512`, `ecdsa_brainpoolP512r1tls13_sha512` | <Pill k="allow" /> | <Pill k="both" /> | §3.8 | |
+| Signature scheme `ed448` | <Pill k="allow" /> | <Pill k="rec" /> | — | **Recommended:** EdDSA, above. |
+| Certificate chain signatures: SHA3-512, SHA2-512, SHA2-384 | <Pill k="allow" /> | <Pill k="both" /> | §5 [p20](/docs/profiles/ncs-moderate/#shot-ncs1-p20) | "Hash strength matched to key strength"; SHA-384 for P-384 CAs (§5.1). |
+
+## Keys in hardware
+
+§6.1 does not accept software cryptographic modules at ADVANCED: private keys must live in hardware modules, valid for at most 3 years ([p21](/docs/profiles/ncs-moderate/#shot-ncs1-p21)). A policy cannot see where a key is stored, so this is not in the YAML. Keep ADVANCED keys in an HSM through [PKCS#11](/docs/openssl/pkcs11/).
+
+## The profiles
+
+Build either with [`lexcipherctl build`](/docs/policy/compiling-and-signing/). Every `control:` field names the NCS-1 clause.
+
+<Tabs>
+  <TabItem label="Strict: ncs-advanced-strict">
+    <Code code={strictYaml} lang="yaml" title="ncs-advanced-strict.yaml" />
+  </TabItem>
+  <TabItem label="Recommended: ncs-advanced">
+    <Code code={recYaml} lang="yaml" title="ncs-advanced.yaml" />
+  </TabItem>
+</Tabs>
+
+<Aside type="caution" title="What breaks">
+Everything RSA, every SHA-256 certificate chain, TLS session tickets (AES-256-CBC), and tools that use SHA-1 or SHA-224 as identifiers. `lexcipherctl validate` warns about the last two. Roll out with the [operations checklist](/docs/operations/) and watch the [audit events](/docs/operations/audit-events/) before you enforce.
+</Aside>
+
+## NCS-2:2025 draft pages cited (not in force)
+
+The NCS-1 pages are on the [MODERATE page](/docs/profiles/ncs-moderate/#ncs-1-pages-cited).
+
+<div id="shot-ncs2-draft-p13"><Shot id="ncs2-draft-p13" src={d13} caption="NCS-2:2025 draft, page 13: symmetric ciphers" /></div>
+<div id="shot-ncs2-draft-p14"><Shot id="ncs2-draft-p14" src={d14} caption="NCS-2:2025 draft, page 14: hashes, RSA and DH" /></div>
+<div id="shot-ncs2-draft-p15"><Shot id="ncs2-draft-p15" src={d15} caption="NCS-2:2025 draft, page 15: curves and post-quantum" /></div>
+<div id="shot-ncs2-draft-p17"><Shot id="ncs2-draft-p17" src={d17} caption="NCS-2:2025 draft, page 17: modes and AEAD" /></div>
+<div id="shot-ncs2-draft-p18"><Shot id="ncs2-draft-p18" src={d18} caption="NCS-2:2025 draft, page 18: MACs" /></div>
+<div id="shot-ncs2-draft-p19"><Shot id="ncs2-draft-p19" src={d19} caption="NCS-2:2025 draft, page 19: key exchange" /></div>
+<div id="shot-ncs2-draft-p20"><Shot id="ncs2-draft-p20" src={d20} caption="NCS-2:2025 draft, page 20: signatures (ECDSA and EdDSA)" /></div>
+<div id="shot-ncs2-draft-p23"><Shot id="ncs2-draft-p23" src={d23} caption="NCS-2:2025 draft, page 23: TLS" /></div>
