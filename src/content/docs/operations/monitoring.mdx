@@ -45,7 +45,7 @@ groups:
 
 To prepare a rule for `enforce`, look at what still uses it in `audit` mode:
 
-```promql
+```text
 sum by (op, alg) (increase(lexcipher_events_total{decision=~"audit_use|audit_pass"}[7d]))
 ```
 
