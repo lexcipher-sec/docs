@@ -1,0 +1,53 @@
+---
+title: Start here
+description: 'Where to begin: what lexcipher is, how the pieces fit, and a first run from source.'
+sidebar:
+  order: 0
+  label: Overview
+---
+
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Read these pages in order. The first explains the idea, the second the moving parts, and the third gets a policy deciding real OpenSSL calls on your machine in a few minutes, without root and without touching system configuration.
+</DeebSays>
+
+lexcipher lets you write down, once, which cryptography your organisation allows: which algorithms, which key sizes, which TLS settings. It signs that rule book and enforces it **inside** every OpenSSL 3 process and every Java application, at the moment a program picks an algorithm or a key.
+
+<CardGrid>
+  <LinkCard
+    title="What is lexcipher?"
+    description="The idea: one signed policy, two enforcers, three answers (allow, audit, deny), and fail closed."
+    href="/docs/start/what-is-lexcipher/"
+  />
+  <LinkCard
+    title="Architecture"
+    description="The three stages: write and sign, deliver, enforce. Which component does what, and where it runs."
+    href="/docs/start/architecture/"
+  />
+  <LinkCard
+    title="Quickstart"
+    description="Build from source, compile and sign a policy with the test key, and watch OpenSSL allow and deny."
+    href="/docs/start/quickstart/"
+  />
+  <LinkCard
+    title="Glossary"
+    description="Epoch, trust anchor, class default, guard provider, inner library context, and the other words these docs use."
+    href="/docs/start/glossary/"
+  />
+</CardGrid>
+
+## Where to go next
+
+| You want to… | Read |
+|---|---|
+| write or review a policy | [Policy](/docs/policy/) |
+| enforce it for C, Python, Go (cgo), Node and other OpenSSL users | [lexcipher-openssl](/docs/openssl/) |
+| enforce it for Java applications | [lexcipher-java](/docs/java/) |
+| know why something was built the way it was | [Decisions](/docs/decisions/) |
+| run it in production | [Operations](/docs/operations/) |
+
+:::caution[Pre-release]
+lexcipher is pre-release (0.x). The policy format, the YAML schema and the command-line tools may still change in minor releases. Roll out with rules in `audit` mode first.
+:::

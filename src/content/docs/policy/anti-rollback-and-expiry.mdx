@@ -1,0 +1,68 @@
+---
+title: Anti-rollback and expiry
+description: 'Why a policy has both an epoch and a validity window, what each one stops, and how to plan re-signing.'
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import EpochTimeline from '../../../components/diagrams/policy/EpochTimeline.astro';
+
+<DeebSays title="In short">
+A signature proves who issued a policy, not that it is the newest one. Two things close the gap. The **epoch** only goes up: `lexcipherctl apply` refuses an older or equal one. The **validity window** ends: every enforcer refuses an expired policy. Together they bound how long a replayed old policy can work.
+</DeebSays>
+
+## The problem
+
+An older policy is still validly signed. If someone puts last year's looser policy back in place, its signature still checks out. The enforcers cannot tell by themselves, because a process starts fresh every time: it has nowhere safe to remember which epoch it saw last, and any "highest epoch seen" file on disk could be rolled back by the same person.
+
+<EpochTimeline />
+
+## Epoch
+
+```yaml
+epoch: 7
+```
+
+- A whole number you raise for every new policy. A date-like number such as `2026120201` works too, as long as it only goes up.
+- `lexcipherctl apply` reads the installed `/etc/lexcipher/policy.bin` and refuses a policy whose epoch is not higher:
+
+  ```text
+  installed policy is example-strict epoch 7; refusing epoch 6 (epochs only go up — use `lexcipherctl rollback` to return to the previous one)
+  ```
+
+- Applying exactly the installed file again (same epoch, same bytes) is not an error: it reports that the profile and epoch are already installed, and changes nothing.
+- `lexcipherctl rollback` is the one way back: it swaps the installed files with the `.prev` copies `apply` kept, and prints `ROLLBACK <from> → <to>`.
+- Every audit event carries the profile and epoch of the policy that decided it, so a fleet view can find hosts still running an old one.
+
+## Validity window
+
+```yaml
+validity: { days: 90 }
+# or
+validity:
+  not_before: "2026-12-01T00:00:00Z"   # optional; default: the build time
+  not_after:  "2027-03-01T00:00:00Z"
+```
+
+- Exactly one of `not_after` or `days`. Times are RFC 3339 in UTC.
+- Without `not_before`, the policy is valid from five minutes before it was built, to tolerate small clock differences between the build host and the targets.
+- Every enforcer checks the window each time it loads the policy. Before `not_before` or after `not_after`, the policy is refused and the process fails closed: `policy not yet valid (not_before)` or `policy expired (not_after)`.
+- `lexcipherctl` refuses to build a policy that is already expired, and warns when the window is longer than 400 days, because a long window weakens rollback protection.
+
+<Aside type="caution" title="Expiry stops processes">
+When a policy expires, processes that start afterwards get no cryptography: services fail at their next restart. Re-sign and apply a new epoch well before `not_after`, from a scheduled job, and alert on the expiry date. A process that is already running keeps the policy it loaded.
+</Aside>
+
+## Choosing a window
+
+| Window | Trade-off |
+|---|---|
+| Short (30–90 days) | An old policy can be replayed only briefly; re-signing must be automated and reliable. The examples use 90 days, and the development example 30. |
+| Long (up to 400 days) | Fewer re-signings; a replayed old policy works for longer. |
+| More than 400 days | Allowed, with a warning. |
+
+## What this does not stop
+
+Someone with root on a host can still put back the previous policy while it is inside its validity window, or install their own enforcer. That is outside what lexcipher defends: it keeps cryptographic policy honest against mistakes and against non-root processes, not against the host's administrator. The file checks are what keep non-root processes out: a policy must be owned by root and not writable by its group or others, so a compromised application cannot swap it.

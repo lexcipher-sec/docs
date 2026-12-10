@@ -1,0 +1,147 @@
+---
+/** The whole system: write and sign (build time) → deliver (deploy time) → enforce (every process). */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 790" xml:space="preserve" role="img" aria-label="Three stages. One: a YAML policy is validated by lexcipherctl and built into policy.bin, signed with a P-384 key that stays off production hosts. Two: lexcipherctl apply stages, smoke-tests and installs it under /etc/lexcipher, or the file is shipped in a container image or a Kubernetes Secret. Three: inside every process, the OpenSSL provider and the Java agent read the policy once and decide every call: allow, deny, or audit, which sends an event to lexcipher-auditd.">
+    <defs>
+      <filter id="so-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="so-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="so-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .so-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .so-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .so-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .so-sec { font: bold 13px 'Cascadia Code', ui-monospace, monospace; fill: #B3261E; letter-spacing: 0.04em; }
+      .so-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .so-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+      .so-sep { fill: none; stroke: #94A3B8; stroke-width: 1.5; stroke-dasharray: 7 7; }
+    </style>
+
+    <!-- ① write and sign -->
+    <text x="20" y="30" class="so-sec">① WRITE AND SIGN · build time, in CI or on a signing host</text>
+    <g filter="url(#so-rough)">
+      <path class="so-box" d="M24 52 L190 52 L214 76 L214 206 L24 206 Z" style="fill:#FFEDD5"></path>
+      <path class="so-ln" d="M190 52 L190 76 L214 76"></path>
+      <rect class="so-box" x="268" y="92" width="190" height="76" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="so-box" x="512" y="92" width="190" height="76" rx="10" style="fill:#DBEAFE"></rect>
+      <ellipse class="so-box" cx="607" cy="222" rx="104" ry="20" style="fill:#FFEDD5"></ellipse>
+      <rect class="so-box" x="756" y="92" width="170" height="76" rx="10" style="fill:#FFEDD5"></rect>
+      <circle cx="910" cy="160" r="18" fill="#B3261E" stroke="#151515" stroke-width="2.4"></circle>
+      <path class="so-ln" d="M214 130 L264 130" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M458 130 L508 130" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M607 202 L607 172" style="stroke:#B3261E" marker-end="url(#so-ahr)"></path>
+      <path class="so-ln" d="M702 130 L752 130" marker-end="url(#so-ah)"></path>
+    </g>
+    <text x="38" y="80" class="so-t" font-weight="700">policy.yaml</text>
+    <text x="38" y="106" class="so-ts">profile_id: …</text>
+    <text x="38" y="126" class="so-ts">epoch: 7</text>
+    <text x="38" y="146" class="so-ts">validity: {days: 90}</text>
+    <text x="38" y="166" class="so-ts">default_action: deny</text>
+    <text x="38" y="186" class="so-ts">crypto: …</text>
+    <text x="363" y="124" class="so-t" text-anchor="middle" font-weight="700">validate</text>
+    <text x="363" y="146" class="so-ts" text-anchor="middle">schema + cross-checks</text>
+    <text x="607" y="124" class="so-t" text-anchor="middle" font-weight="700">build</text>
+    <text x="607" y="146" class="so-ts" text-anchor="middle">compile + sign</text>
+    <text x="607" y="227" class="so-ts" text-anchor="middle">signing key (P-384)</text>
+    <text x="300" y="232" class="so-lbl" style="fill:#B3261E">never on a production host →</text>
+    <text x="841" y="124" class="so-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="828" y="146" class="so-ts" text-anchor="middle">ECDSA P-384</text>
+    <text x="910" y="165" class="so-t" text-anchor="middle" style="fill:#fff;font-size:13px">✓</text>
+    <text x="946" y="118" class="so-lbl">fixed 1600-byte</text>
+    <text x="946" y="134" class="so-lbl">payload + signature,</text>
+    <text x="946" y="150" class="so-lbl">no parser needed</text>
+    <text x="268" y="190" class="so-lbl">a typo is a build error,</text>
+    <text x="268" y="206" class="so-lbl">never a dropped rule</text>
+
+    <path class="so-sep" d="M10 262 L1090 262"></path>
+
+    <!-- ② deliver -->
+    <text x="20" y="292" class="so-sec">② DELIVER · deploy time</text>
+    <g filter="url(#so-rough)">
+      <rect class="so-box" x="236" y="318" width="232" height="92" rx="10" style="fill:#DBEAFE"></rect>
+      <path class="so-box" d="M522 312 L770 312 L770 416 L522 416 Z" style="fill:#FFEDD5"></path>
+      <rect x="822" y="312" width="254" height="104" rx="10" fill="#FFFFFF" stroke="#1E3A8A" stroke-width="2.2" stroke-dasharray="7 6"></rect>
+      <path class="so-ln" d="M800 168 C800 244 790 250 740 250 L404 250 C372 250 356 270 354 312" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M870 168 C900 240 950 250 950 308" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M468 364 L518 364" marker-end="url(#so-ah)"></path>
+    </g>
+    <text x="352" y="346" class="so-t" text-anchor="middle" font-weight="700">lexcipherctl apply</text>
+    <text x="352" y="368" class="so-ts" text-anchor="middle">stage → smoke test →</text>
+    <text x="352" y="388" class="so-ts" text-anchor="middle">install, keep *.prev</text>
+    <text x="536" y="338" class="so-ts">/etc/lexcipher/policy.bin</text>
+    <text x="536" y="358" class="so-ts">/etc/lexcipher/openssl.cnf</text>
+    <text x="536" y="378" class="so-ts">EL: crypto-policies module</text>
+    <text x="536" y="402" class="so-lbl">owner root, not writable</text>
+    <text x="949" y="338" class="so-t" text-anchor="middle" font-weight="700">containers</text>
+    <text x="949" y="360" class="so-ts" text-anchor="middle">baked into the image</text>
+    <text x="949" y="380" class="so-ts" text-anchor="middle">or Secret + subPath</text>
+    <text x="949" y="402" class="so-lbl" text-anchor="middle">same file checks</text>
+    <text x="24" y="346" class="so-lbl">on a host</text>
+    <text x="24" y="362" class="so-lbl">(root):</text>
+
+    <path class="so-sep" d="M10 446 L1090 446"></path>
+
+    <!-- ③ enforce -->
+    <text x="20" y="476" class="so-sec">③ ENFORCE · inside every process, at every call</text>
+    <g filter="url(#so-rough)">
+      <rect class="so-box" x="24" y="500" width="180" height="64" rx="10"></rect>
+      <rect class="so-box" x="250" y="500" width="176" height="64" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="so-box" x="472" y="492" width="210" height="80" rx="10" style="fill:#DBEAFE;stroke-width:3"></rect>
+      <rect class="so-box" x="900" y="490" width="176" height="64" rx="10" style="fill:#E3F4EC"></rect>
+      <rect class="so-box" x="24" y="612" width="180" height="64" rx="10"></rect>
+      <rect class="so-box" x="250" y="612" width="176" height="64" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="so-box" x="472" y="604" width="210" height="80" rx="10" style="fill:#DBEAFE;stroke-width:3"></rect>
+      <path class="so-box" d="M738 600 L792 554 L846 600 L792 646 Z" style="fill:#FEF3C7"></path>
+      <rect x="900" y="578" width="96" height="40" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="900" y="640" width="96" height="40" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <ellipse cx="792" cy="740" rx="104" ry="24" fill="#FEF3C7" stroke="#B45309" stroke-width="2.2"></ellipse>
+      <path class="so-ln" d="M204 532 L246 532" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M426 532 L468 532" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M682 512 L896 512" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M204 644 L246 644" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M426 644 L468 644" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M682 552 C712 556 724 580 738 594" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M682 648 C712 644 724 620 738 606" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M646 416 L604 486" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M846 600 C870 600 874 598 896 598" style="stroke:#047857" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M846 600 C870 604 874 660 896 660" style="stroke:#B91C1C" marker-end="url(#so-ah)"></path>
+      <path class="so-ln" d="M792 646 L792 712" style="stroke:#B45309" marker-end="url(#so-ah)"></path>
+    </g>
+    <text x="114" y="528" class="so-t" text-anchor="middle" font-weight="700">C, Python, Go…</text>
+    <text x="114" y="550" class="so-ts" text-anchor="middle">nginx · curl · sshd</text>
+    <text x="338" y="528" class="so-t" text-anchor="middle" font-weight="700">libssl</text>
+    <text x="338" y="550" class="so-ts" text-anchor="middle">libcrypto</text>
+    <text x="577" y="520" class="so-t" text-anchor="middle" font-weight="700">lexcipher provider</text>
+    <text x="577" y="542" class="so-ts" text-anchor="middle">filters tables,</text>
+    <text x="577" y="560" class="so-ts" text-anchor="middle">checks keys</text>
+    <text x="988" y="518" class="so-t" text-anchor="middle" font-weight="700">default | fips</text>
+    <text x="988" y="540" class="so-ts" text-anchor="middle">the real crypto</text>
+    <text x="114" y="640" class="so-t" text-anchor="middle" font-weight="700">Java app</text>
+    <text x="114" y="662" class="so-ts" text-anchor="middle">JCA · Bouncy Castle</text>
+    <text x="338" y="640" class="so-t" text-anchor="middle" font-weight="700">agent hooks</text>
+    <text x="338" y="662" class="so-ts" text-anchor="middle">-javaagent</text>
+    <text x="577" y="632" class="so-t" text-anchor="middle" font-weight="700">liblexcipher_jni.so</text>
+    <text x="577" y="654" class="so-ts" text-anchor="middle">same format,</text>
+    <text x="577" y="672" class="so-ts" text-anchor="middle">same rules</text>
+    <text x="472" y="704" class="so-lbl">reads the same policy.bin at JVM start</text>
+    <text x="792" y="596" class="so-ts" text-anchor="middle">policy</text>
+    <text x="792" y="612" class="so-ts" text-anchor="middle">says</text>
+    <text x="948" y="603" class="so-t" text-anchor="middle" style="fill:#047857" font-weight="700">allow</text>
+    <text x="948" y="665" class="so-t" text-anchor="middle" style="fill:#B91C1C" font-weight="700">deny</text>
+    <text x="1004" y="603" class="so-lbl">proceeds</text>
+    <text x="1004" y="665" class="so-lbl">refused</text>
+    <text x="792" y="736" class="so-t" text-anchor="middle" style="fill:#B45309" font-weight="700">audit</text>
+    <text x="792" y="754" class="so-lbl" text-anchor="middle">proceeds + event</text>
+    <text x="912" y="724" class="so-lbl">→ lexcipher-auditd:</text>
+    <text x="912" y="740" class="so-lbl">JSON lines,</text>
+    <text x="912" y="756" class="so-lbl">hash-chained log,</text>
+    <text x="912" y="772" class="so-lbl">Prometheus metrics</text>
+    <text x="664" y="458" class="so-lbl">read once at load: file checks,</text>
+    <text x="664" y="474" class="so-lbl">signature, validity window</text>
+    <text x="24" y="736" class="so-ts" style="fill:#B3261E">no valid policy → no application</text>
+    <text x="24" y="756" class="so-ts" style="fill:#B3261E">crypto (fail closed)</text>
+  </svg>
+  <figcaption>Three stages, two of them before any application runs: the policy is checked when it is written, signed once, and installed only after a smoke test. At run time each enforcer reads it once and decides every call.</figcaption>
+</figure>

@@ -1,0 +1,89 @@
+---
+/** Signing key → signed policy; public point → anchors compiled into the enforcers; rotation in three steps. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 520" xml:space="preserve" role="img" aria-label="One P-384 key pair. The private key signs: lexcipherctl build --sign-key writes a signed policy.bin and verifies its own signature. The public half becomes a trust anchor: lexcipherctl anchor prints it as one hex line, the line goes into the file named by LEXCIPHER_TRUST_ANCHORS, and cargo build compiles one to four anchors into the provider or the JNI library. At load the enforcer accepts the policy only if its signature matches one compiled-in anchor; otherwise it fails closed. Rotating the key takes three steps: ship a build with the old and the new anchor, re-sign the policies with the new key, then ship a build with only the new anchor.">
+    <defs>
+      <filter id="ta-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="19"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ta-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ta-t { font: 14.5px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ta-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ta-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ta-n { font: bold 13px 'Cascadia Code', ui-monospace, monospace; fill: #FFFFFF; }
+      .ta-box { fill: #DBEAFE; stroke: #151515; stroke-width: 2.4; }
+      .ta-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#ta-rough)">
+      <ellipse class="ta-box" cx="130" cy="150" rx="110" ry="44" style="fill:#FFEDD5"></ellipse>
+      <rect class="ta-box" x="300" y="56" width="280" height="64" rx="10"></rect>
+      <rect class="ta-box" x="880" y="56" width="196" height="64" rx="10" style="fill:#FFEDD5"></rect>
+      <circle cx="1062" cy="112" r="15" fill="#B3261E" stroke="#151515" stroke-width="2.2"></circle>
+      <rect class="ta-box" x="300" y="180" width="220" height="64" rx="10"></rect>
+      <path class="ta-box" d="M560 176 L720 176 L740 196 L740 250 L560 250 Z" style="fill:#FFFFFF"></path>
+      <rect class="ta-box" x="780" y="180" width="210" height="64" rx="10"></rect>
+      <rect class="ta-box" x="600" y="300" width="476" height="70" rx="10" style="fill:#DBEAFE;stroke-width:3"></rect>
+      <path class="ta-ln" d="M200 116 C230 96 260 88 296 88" style="stroke:#B3261E" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M210 180 C240 204 260 212 296 212" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M580 88 L876 88" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M520 212 L556 212" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M740 212 L776 212" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M885 244 L885 296" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M1040 120 L1040 296" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M600 322 L560 322" style="stroke:#047857" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M600 350 L560 350" style="stroke:#B91C1C" marker-end="url(#ta-ah)"></path>
+    </g>
+
+    <text x="130" y="146" class="ta-t" text-anchor="middle" font-weight="700">P-384 key pair</text>
+    <text x="130" y="166" class="ta-ts" text-anchor="middle">PEM file or HSM</text>
+    <text x="210" y="80" class="ta-lbl" style="fill:#B3261E">private</text>
+    <text x="214" y="236" class="ta-lbl">public</text>
+
+    <text x="440" y="84" class="ta-t" text-anchor="middle" font-weight="700">lexcipherctl build</text>
+    <text x="440" y="106" class="ta-ts" text-anchor="middle">--sign-key key.pem</text>
+    <text x="620" y="80" class="ta-lbl">signs + self-verifies</text>
+    <text x="970" y="84" class="ta-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="962" y="106" class="ta-ts" text-anchor="middle">signed</text>
+
+    <text x="410" y="208" class="ta-t" text-anchor="middle" font-weight="700">lexcipherctl</text>
+    <text x="410" y="230" class="ta-ts" text-anchor="middle">anchor key.pem</text>
+    <text x="574" y="200" class="ta-ts">anchors.hex</text>
+    <text x="574" y="220" class="ta-lbl">1–4 lines, each</text>
+    <text x="574" y="238" class="ta-lbl">04‖X‖Y (97 bytes)</text>
+    <text x="885" y="208" class="ta-t" text-anchor="middle" font-weight="700">cargo build</text>
+    <text x="885" y="230" class="ta-ts" text-anchor="middle">LEXCIPHER_TRUST_ANCHORS</text>
+
+    <text x="838" y="328" class="ta-t" text-anchor="middle" font-weight="700">provider .so · JNI library</text>
+    <text x="838" y="352" class="ta-ts" text-anchor="middle">verifies with the anchors compiled in</text>
+    <text x="548" y="326" class="ta-ts" text-anchor="end" style="fill:#047857">matches one anchor → policy loads</text>
+    <text x="548" y="354" class="ta-ts" text-anchor="end" style="fill:#B91C1C">matches none → fail closed</text>
+    <text x="24" y="290" class="ta-lbl">no file, no environment variable, no</text>
+    <text x="24" y="306" class="ta-lbl">configuration can add an anchor later</text>
+
+    <path d="M10 398 L1090 398" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="7 7"></path>
+    <text x="24" y="426" class="ta-lbl">ROTATING THE SIGNING KEY</text>
+    <g filter="url(#ta-rough)">
+      <rect class="ta-box" x="24" y="442" width="320" height="58" rx="10" style="fill:#FFFFFF"></rect>
+      <rect class="ta-box" x="390" y="442" width="320" height="58" rx="10" style="fill:#FFEDD5"></rect>
+      <rect class="ta-box" x="756" y="442" width="320" height="58" rx="10" style="fill:#FFFFFF"></rect>
+      <path class="ta-ln" d="M344 471 L386 471" marker-end="url(#ta-ah)"></path>
+      <path class="ta-ln" d="M710 471 L752 471" marker-end="url(#ta-ah)"></path>
+      <circle cx="40" cy="442" r="12" fill="#151515"></circle>
+      <circle cx="406" cy="442" r="12" fill="#151515"></circle>
+      <circle cx="772" cy="442" r="12" fill="#151515"></circle>
+    </g>
+    <text x="40" y="447" class="ta-n" text-anchor="middle">1</text>
+    <text x="406" y="447" class="ta-n" text-anchor="middle">2</text>
+    <text x="772" y="447" class="ta-n" text-anchor="middle">3</text>
+    <text x="184" y="468" class="ta-t" text-anchor="middle">ship old + new anchor</text>
+    <text x="184" y="488" class="ta-lbl" text-anchor="middle">every enforcer trusts both</text>
+    <text x="550" y="468" class="ta-t" text-anchor="middle">re-sign with the new key</text>
+    <text x="550" y="488" class="ta-lbl" text-anchor="middle">new epoch, apply as usual</text>
+    <text x="916" y="468" class="ta-t" text-anchor="middle">ship the new anchor only</text>
+    <text x="916" y="488" class="ta-lbl" text-anchor="middle">old-key policies stop loading</text>
+  </svg>
+  <figcaption>The private key signs; its public point is compiled into the enforcers. Release packages trust the lexcipher-sec release key; to sign your own policies, build the enforcers with your own anchor.</figcaption>
+</figure>

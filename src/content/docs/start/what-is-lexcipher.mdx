@@ -9,8 +9,22 @@ import DeebSays from '../../../components/DeebSays.astro';
 import OnePolicy from '../../../components/diagrams/OnePolicy.astro';
 
 <DeebSays title="In short">
-You write down which cryptography is allowed. lexcipher signs that rule book and checks it inside every process, at the moment a program picks an algorithm or a key. It adds no cryptography of its own: it only decides what may run.
+You write down which cryptography is allowed. lexcipher signs that rule book and checks it inside every process, at the moment a program picks an algorithm or a key. It adds no cryptography of its own: it only decides what may run, and without a valid policy it lets nothing run.
 </DeebSays>
+
+## The problem
+
+A security baseline says things like "RSA keys of at least 3072 bits", "no MD5", "PSS padding for new signatures", "TLS 1.2 or later". OpenSSL 3 has configuration levers, but none of them can enforce rules like these for every call:
+
+| Lever | What it reaches | What it cannot do |
+|---|---|---|
+| `openssl.cnf` `system_default` (`MinProtocol`, `Groups`, `SECLEVEL`…) | libssl: TLS handshakes | Direct libcrypto calls (`EVP_PKEY_keygen`, `EVP_EncryptInit_ex`, `EVP_DigestInit`) are never checked, and an application can override the settings from code |
+| `fipsmodule.cnf` | The FIPS module's self-tests and a few flags | Cannot express "RSA ≥ 3072", "PSS only" or "no AES-CBC" |
+| Distribution crypto policies | Generated configuration for libssl and other libraries | The same libssl-only limit for OpenSSL, and no record of what applications actually use |
+
+Java is a separate world again: its own providers, its own names (`SHA256withRSA`), and Bouncy Castle next to the JDK.
+
+## What lexcipher does
 
 lexcipher enforces **one signed cryptographic policy** in two places:
 
@@ -21,23 +35,41 @@ Both read the same `policy.bin`, through the same format, algorithm registry and
 
 <OnePolicy />
 
+## What a policy can say
+
+| Layer | Example rules | Where it is checked |
+|---|---|---|
+| Algorithms | Allow `SHA2-256`, audit `SHA1`, deny `MD5`; deny everything not listed | Denied algorithms are never offered: the fetch fails |
+| Keys and parameters | RSA ≥ 3072 bits to generate, ≥ 2048 to verify; EC curves; DH prime size; PBKDF2 iterations and salt; HMAC digest and key length | When a key is generated or an operation is initialised |
+| TLS | Minimum protocol, TLS 1.2 ciphers, TLS 1.3 suites, groups, signature algorithms | Generated libssl configuration, and the TLS groups and signature algorithms the provider offers to libssl |
+| Certificate chains | Digests allowed in chain signatures (`x509.chain_signature`) | `lexcipher-guard` for OpenSSL; the agent for Java |
+
+The full list of keys is in the [rules reference](/docs/policy/rules-reference/).
+
 ## Three answers
 
-Every rule answers with one of three decisions, and every rule can run in `audit` mode first, so a rollout can see what applications really use before anything is blocked.
+Every decision is one of three. Algorithm lists say `allow`, `audit` or `deny`; parameter rules (key sizes, curves, paddings) are `enforce`, `audit` or `off`. So every rule can run in **audit** mode first, and a rollout can see what applications really use before anything is blocked.
 
 | | Decision | What happens |
 |---|---|---|
 | ![](../../../assets/scenes/allow.svg) | **allow** | The call proceeds as if lexcipher were not there. |
 | ![](../../../assets/scenes/audit.svg) | **audit** | The call proceeds, and an audit event is sent to `lexcipher-auditd` (`/run/lexcipher/audit.sock`). |
-| ![](../../../assets/scenes/deny.svg) | **deny** | The call fails the way the API already reports failure: in OpenSSL the fetch or `init` fails; in Java the call throws the exception it declares, such as `NoSuchAlgorithmException` or `InvalidKeyException`. |
+| ![](../../../assets/scenes/deny.svg) | **deny** | The call fails the way the API already reports failure: in OpenSSL the fetch or `init` fails; in Java the call throws the exception it declares, such as `NoSuchAlgorithmException` or `InvalidKeyException`, with the message `lexcipher: <what> denied by policy (<rule>)`. |
 
 ## A signed policy, or nothing
 
 ![The owl beside a scroll sealed with a red keyhole seal: "policy.bin: signed, sealed, epoch +1."](../../../assets/scenes/sign.svg)
 
-`lexcipherctl` compiles a YAML policy into `policy.bin` and signs it. The enforcers only accept a policy signed with a key whose anchor is compiled into them.
+`lexcipherctl` compiles a YAML policy into `policy.bin` and signs it with an ECDSA P-384 key. The enforcers accept only a policy signed with a key whose public half (the *trust anchor*) is compiled into them; nothing at run time can add another one.
 
-**Fail closed.** If the policy is missing, unsigned, expired, corrupted or older than the installed one, the OpenSSL provider refuses to load, and a guard provider stops OpenSSL from quietly falling back to `default`. Without a valid policy, the Java agent refuses application cryptography.
+**Fail closed.** If the policy is missing, unsigned, expired, corrupted, owned by the wrong user or writable by others, the OpenSSL provider refuses to load, and a guard provider stops OpenSSL from quietly falling back to `default`: the process gets no cryptography at all. Without a valid policy, the Java agent refuses application cryptography. A broken rollout is loud, never silently unprotected. `lexcipherctl apply` also refuses to install a policy older than the one already installed.
+
+## What it is not
+
+- **Not a crypto library.** Every algorithm still runs in OpenSSL, the JDK providers or Bouncy Castle. A bug in lexcipher can block a call, never weaken one.
+- **Not a FIPS module.** With the `fips` backend, the FIPS provider still does all the cryptography; lexcipher sits in front of it and decides.
+- **Not a sandbox.** It guards against accidental and casual use of weak cryptography. A program with its own statically linked OpenSSL, its own crypto code, or code that deliberately unhooks lexcipher from inside the process is out of reach.
+- **Not a change to your applications.** No recompilation and no new API: applications keep calling OpenSSL and the JCA as before.
 
 ## The pieces
 
@@ -47,10 +79,12 @@ Every rule answers with one of three decisions, and every rule can run in `audit
 | `lexcipher-guard` | lexcipher-openssl | A preload library that applies the policy to OpenSSL's legacy APIs and blocks provider and configuration bypasses |
 | `lexcipherctl` | lexcipher-openssl | Compiles YAML policies into a signed `policy.bin`, generates OpenSSL configuration, installs and rolls back policies |
 | `lexcipher-auditd` | lexcipher-openssl | Collects audit events: JSON lines, a hash-chained log, Prometheus metrics |
-| `lexcipher-format` | lexcipher-openssl | The `policy.bin` format, shared by the compiler and both enforcers |
+| `lexcipher-format` | lexcipher-openssl | The `policy.bin` format, the algorithm registry and the rule evaluation, shared by the compiler and both enforcers |
 | `lexcipher-agent.jar` | [lexcipher-java](https://github.com/lexcipher-sec/lexcipher-java) | The Java agent: hooks where Java chooses and keys an algorithm |
 | `liblexcipher_jni.so` | lexcipher-java | The native engine: maps Java names onto the registry and decides |
 | bisbis | [bisbis](https://github.com/lexcipher-sec/bisbis) | The test cat: measures every pull request |
+
+How they fit together is on the next page, [Architecture](/docs/start/architecture/).
 
 :::caution[Pre-release]
 Both enforcers are pre-release (0.x). The policy format, the YAML schema and the command-line tools may still change in minor releases. Roll out with a policy in `audit` mode first.

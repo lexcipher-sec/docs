@@ -1,0 +1,81 @@
+---
+title: Keys and trust anchors
+description: 'The policy-signing key, the trust anchors compiled into the enforcers, the test key, and how to rotate a key.'
+sidebar:
+  order: 4
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import TrustAnchors from '../../../components/diagrams/policy/TrustAnchors.astro';
+
+<DeebSays title="In short">
+One EC P-384 key signs policies. Its public half is compiled into every enforcer when it is built, and nothing at run time can add another. Whoever holds the private key decides the cryptography of every host that trusts it, so treat it like a root CA key.
+</DeebSays>
+
+<TrustAnchors />
+
+## The signing key
+
+- **Algorithm.** ECDSA on the P-384 curve with SHA-384. Both the FIPS and the default OpenSSL providers accept it, so the policy can be verified by the same backend that does the application's cryptography. `lexcipherctl` refuses any other kind of key.
+- **Where it lives.** On a signing host or in an HSM, never on a production host. `lexcipherctl build --sign-key` accepts a PEM file or a `pkcs11:` URI (see [Signing with a key in an HSM](/docs/policy/compiling-and-signing/#signing-with-a-key-in-an-hsm)).
+- **Who needs it.** Only the step that builds a release policy. Validation in CI needs no key at all.
+
+## Trust anchors
+
+A trust anchor is the public half of a signing key, written as one line of hex: the uncompressed P-384 point, `04 ‖ X ‖ Y`, 97 bytes. `lexcipherctl anchor` prints it from a private or public key:
+
+```sh
+lexcipherctl anchor policy-signing.pem >  anchors.hex
+lexcipherctl anchor next-signing.pub.pem >> anchors.hex   # up to 4 lines
+```
+
+The file named by `LEXCIPHER_TRUST_ANCHORS` is read **when the enforcers are built**:
+
+```sh
+export LEXCIPHER_TRUST_ANCHORS=$PWD/anchors.hex
+cargo build --release      # in lexcipher-openssl, and in lexcipher-java for the JNI library
+```
+
+- It must contain one to four anchors.
+- Without it, a provider trusts no key at all: every signed policy fails closed. Only development builds, which also accept unsigned policies, are usable that way.
+- `lexcipherctl` embeds the same anchors, so `lexcipherctl check-load` checks a policy against exactly what the installed enforcers trust.
+
+At load time the enforcer tries each compiled-in anchor. One match: the policy is authentic. None: it refuses the policy and fails closed. In the OpenSSL provider the signature is checked by the backend itself, inside its private library context, so with `backend: fips` it is the FIPS module that verifies the policy.
+
+## Release packages and your own key
+
+| | Trusts | Use it when |
+|---|---|---|
+| Release packages and images (RPM, DEB, APK, container) | The lexcipher-sec release key | You use policies signed by lexcipher-sec. |
+| Your own build with `LEXCIPHER_TRUST_ANCHORS=<your file>` | Your anchors | You write and sign your own policies, which is the usual case. |
+| A development build (`--features dev`) | Its anchors, and unsigned policies | Never on a real host. |
+
+<Aside type="caution" title="The test key">
+The repositories contain `tests/keys/TEST-ONLY-policy-signing.pem` and its anchor, so tests can sign policies. The key is public: a build that trusts it trusts anyone. lexcipher-openssl's `tools/check-release-so.sh` fails a build whose provider or guard embeds the test anchor or has development hooks, and the release pipeline runs it.
+</Aside>
+
+## Rotating the key
+
+Keys are rotated with an overlap, so no host ever holds a policy it cannot verify:
+
+<Steps>
+
+1. **Add the new anchor.** Append the new key's line to the anchors file, build the enforcers, and roll the new builds out everywhere. Every enforcer now trusts both keys, and existing policies still load.
+
+2. **Re-sign.** Build every policy with the new key and a higher epoch, and apply it as usual.
+
+3. **Drop the old anchor.** Remove the old line, build, and roll out again. Policies signed with the old key no longer load anywhere.
+
+</Steps>
+
+If a signing key is compromised, the same three steps apply, as fast as you can ship builds: until step 3 is everywhere, the old key can still sign a policy that hosts will accept.
+
+## Why it is built this way
+
+| Choice | Reason |
+|---|---|
+| Anchors compiled in, not read from a file | A file, an environment variable or a configuration option can be changed by whatever can change the policy. Compiled-in anchors move that power to whoever builds and installs the enforcers. |
+| ECDSA P-384 | FIPS-approved and supported by every backend lexcipher targets. Ed25519 is not approved in every FIPS module; ML-DSA-65 has a reserved signature-algorithm number for later. |
+| Signing through the `openssl` CLI | No second crypto implementation in `lexcipherctl` to trust or certify, and HSM keys work through pkcs11-provider. |
+| One to four anchors | Room for the old and the new key during a rotation, and a list short enough to check by eye. |

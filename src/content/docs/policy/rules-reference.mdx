@@ -1,0 +1,180 @@
+---
+title: Rules reference
+description: 'Every algorithm list and parameter rule a policy can contain, what it checks, and the errors and warnings lexcipherctl reports.'
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Two kinds of entries: **lists** under `crypto.algorithms` choose algorithms (`allow`, `audit`, `deny`), and **rules** check how a chosen algorithm is used (`enforce`, `audit`, `off`). Every field below comes from the schema in `lexcipherctl` and the evaluator in `lexcipher-format`; nothing else is read.
+</DeebSays>
+
+## Algorithm lists
+
+`crypto.algorithms.<class>` takes the same four keys in every class:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `allow` | list of names | Allowed. |
+| `audit` | list of names | Allowed, and every use is reported (`audit_use`). |
+| `deny` | list of names | Not offered: the fetch fails as if the algorithm did not exist. |
+| `default` | `allow` / `audit` / `deny` | For every algorithm of this class that is not listed. Overrides `default_action` for this class only. |
+
+| Class | OpenSSL operation | Example names |
+|---|---|---|
+| `digests` | message digests | `SHA2-256`, `SHA3-384`, `SHAKE-256`, `SHA1`, `MD5` |
+| `ciphers` | symmetric ciphers | `AES-256-GCM`, `'AES-*-CBC'`, `ChaCha20-Poly1305`, `DES-EDE3-CBC` |
+| `macs` | MACs | `HMAC`, `CMAC`, `GMAC`, `'KMAC-*'`, `POLY1305` |
+| `kdfs` | key derivation | `HKDF`, `TLS13-KDF`, `TLS1-PRF`, `PBKDF2`, `SSKDF`, `X963KDF` |
+| `rand` | random generators | `CTR-DRBG`, `HASH-DRBG`, `HMAC-DRBG`, `SEED-SRC`, `JITTER` |
+| `keymgmt` | key types | `RSA`, `RSA-PSS`, `EC`, `X25519`, `ED25519`, `'ML-KEM-*'`, `DH` |
+| `key_exchange` | key agreement | `ECDH`, `X25519`, `DH` |
+| `signatures` | signatures | `RSA`, `'RSA-SHA2-*'`, `ECDSA`, `ED25519`, `'ML-DSA-*'` |
+| `asym_ciphers` | RSA encryption | `RSA` |
+| `kem` | key encapsulation | `'ML-KEM-*'`, `X25519MLKEM768`, `SecP384r1MLKEM1024` |
+| `skeymgmt` | opaque symmetric keys (OpenSSL 3.5+) | `AES`, `GENERIC-SECRET` |
+
+`lexcipherctl registry list <class>` prints every name, using the registry's labels: `digest`, `cipher`, `mac`, `kdf`, `rand`, `keymgmt`, `keyexch`, `signature`, `asym_cipher`, `kem`, `skeymgmt`, and the parameter domains `curve`, `tls_group` and `tls_sigalg`.
+
+**Resolution.** For one algorithm, the first that is set wins: its own entry, the class `default`, the profile's `default_action`. An algorithm that is not in the registry (one added by a newer OpenSSL) has no entry and goes straight to the defaults, so a deny-by-default policy refuses it until someone reviews it.
+
+## RSA
+
+`crypto.rsa.keygen`, `.sign`, `.verify`, `.asym_cipher`. Each is optional.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `min_bits` | integer, required | Smallest modulus allowed. |
+| `max_bits` | integer | Largest modulus allowed. On `verify`, this bounds the cost of a peer's key. Must not be below `min_bits`. |
+| `min_e` | integer | Smallest public exponent. `keygen` only. |
+| `paddings` | list | Any of `pss`, `pkcs1`, `oaep`, `none`, `x931`. Empty: any. |
+| `digests` | list | Digests allowed with this operation. Empty: any digest the `digests` list allows. |
+| `mode` | `enforce` / `audit` / `off`, required | |
+| `control` | string | Reporting only. |
+
+`sign` and `verify` govern plain `RSA` signatures and every `RSA-<digest>` composite. `asym_cipher` is RSA encryption and decryption.
+
+## EC
+
+`crypto.ec.keygen`, `.sign`, `.verify`, `.keyexch`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `curves` | list, required | Curves allowed (`P-256`, `P-384`, `P-521`, `brainpoolP256r1`, …). A key on any other curve, or with explicit parameters, is a violation. An empty list with a mode other than `off` is an error. |
+| `digests` | list | `sign` and `verify` only: digests allowed with the signature. |
+| `mode` | required | |
+| `control` | string | Reporting only. |
+
+## DH
+
+Finite-field Diffie-Hellman, inside and outside TLS. `crypto.dh.keygen` (key and parameter generation) and `crypto.dh.keyexch` (key agreement, including keys and parameters received from a peer). The size is the bit length of the prime `p`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `min_bits` | integer, required | Smallest prime. |
+| `max_bits` | integer | Largest prime. On `keyexch`, this bounds the cost of a peer's parameters. |
+| `mode` | required | |
+| `control` | string | Reporting only. |
+
+## PBKDF2
+
+`crypto.pbkdf2`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `min_iterations` | integer, required | Fewest iterations. When the caller sets none, OpenSSL's default of 2048 is what is checked. |
+| `min_salt_len` | integer | Shortest salt, in bytes. |
+| `digests` | list | Digests allowed as the PRF. When the caller sets none, OpenSSL's default, SHA-1, is what is checked. |
+| `mode` | required | |
+
+## HMAC
+
+`crypto.hmac`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `min_digest_bits` | integer, required | Smallest output size of the underlying digest, in bits. An extendable-output or unknown digest counts as 0. |
+| `min_key_len` | integer | Shortest key, in bytes. |
+| `mode` | required | |
+
+## TLS
+
+`tls` sets libssl's configuration and, with `mode` other than `off`, filters what the provider offers to libssl.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `mode` | default `off` | `enforce` or `audit`: the provider filters the TLS groups and signature algorithms it advertises to the lists below. `off`: the lists only go into the generated configuration and the cross-checks. With `enforce` or `audit`, `groups` and `signature_algorithms` must not be empty. |
+| `min_protocol` | required | `TLSv1.2` or `TLSv1.3`. |
+| `max_protocol` | | `TLSv1.3`, or `TLSv1.2` when the minimum is 1.2. |
+| `tls13_ciphersuites` | list | `TLS_AES_256_GCM_SHA384`, `TLS_AES_128_GCM_SHA256`, `TLS_CHACHA20_POLY1305_SHA256`, `TLS_AES_128_CCM_SHA256`, `TLS_AES_128_CCM_8_SHA256`. |
+| `tls12_ciphers` | list | OpenSSL cipher names, such as `ECDHE-ECDSA-AES256-GCM-SHA384`. |
+| `groups` | list | TLS group names: `X25519MLKEM768`, `x25519`, `secp384r1`, `ffdhe3072`… |
+| `signature_algorithms` | list | TLS signature scheme names: `ecdsa_secp384r1_sha384`, `rsa_pss_rsae_sha256`, `ed25519`, `mldsa65`… |
+
+The generated `openssl.cnf` turns these into `MinProtocol`, `MaxProtocol`, `CipherString`, `Ciphersuites`, `Groups` and `SignatureAlgorithms`. On Enterprise Linux, a crypto-policies module carries them instead. When `min_openssl` is 3.3 or later, group and signature names are written with a `?` prefix, so a build that lacks one (such as `ffdhe3072` on OpenSSL 4.0) skips it instead of rejecting the whole list.
+
+## X.509 chain signatures
+
+`x509.chain_signature` restricts the digests used to sign the certificates of a chain, without restricting TLS handshake signatures (those follow `tls.signature_algorithms`).
+
+| Field | Type | Meaning |
+|---|---|---|
+| `digests` | list, required | Digests allowed in chain signatures. |
+| `mode` | required | |
+| `control` | string | Reporting only. |
+
+Every verified certificate in the chain is checked, except the trust anchor (trusted by configuration) and signatures that take no separate digest (Ed25519, Ed448, ML-DSA, SLH-DSA). An unrecognised digest is a violation. For OpenSSL this rule is enforced by `lexcipher-guard` in `X509_verify_cert`, so enable the guard: `lexcipherctl apply` reminds you when it is off.
+
+## Audit
+
+| Field | Default | Meaning |
+|---|---|---|
+| `enabled` | required in the block | Send events to `lexcipher-auditd`. Without the `audit` block, no events are sent. |
+| `dedup_window_sec` | 300 | An identical event (same operation, algorithm, decision and violation) is sent once per window. |
+| `max_events_per_min` | 600 | At most this many events per process per minute. |
+
+## Violations
+
+When a rule is violated, the event says which check failed and what was observed and required:
+
+| `violation` | Rule | `observed` / `required` |
+|---|---|---|
+| `KeyTooSmall`, `KeyTooLarge` | RSA, DH | bits / bound |
+| `ExponentTooSmall` | `rsa.keygen` | e / `min_e` |
+| `PaddingNotAllowed` | RSA | padding / allowed set |
+| `DigestNotAllowed` | RSA, EC, PBKDF2, X.509 | digest index / – |
+| `CurveNotAllowed` | EC | curve index / – |
+| `IterationsTooLow` | PBKDF2 | iterations / `min_iterations` |
+| `SaltTooShort` | PBKDF2 | bytes / `min_salt_len` |
+| `DigestTooWeak` | HMAC | bits / `min_digest_bits` |
+| `KeyTooShort` | HMAC | bytes / `min_key_len` |
+
+## Errors and warnings
+
+`lexcipherctl validate` and `build` collect every problem in one run. **Errors** stop the build:
+
+- schema: an unknown key, a wrong type, `schema_version` other than 1, `profile_id` empty, too long or not ASCII;
+- names: an unknown algorithm, curve, group or signature name, or a pattern that matches nothing; one name in two lists; two patterns that disagree on one algorithm; an unknown padding;
+- validity: neither or both of `not_after` and `days`, `not_after` not after `not_before`, or a policy that is already expired;
+- rules: `max_bits` below `min_bits`, `min_e` outside `keygen`, EC `digests` outside `sign`/`verify`, an empty curve or digest list on an active rule, `min_openssl` not `3.N` or `4.N`, `tls.min_protocol` other than `TLSv1.2`/`TLSv1.3`;
+- cross-checks ("don't brick `sshd`"):
+  - every DRBG denied, `SEED-SRC` denied, or `CTR-DRBG` usable while `AES-256-CTR` is denied;
+  - a TLS 1.3 suite whose cipher, digest, `TLS13-KDF`, `HKDF` or `HMAC` is denied, or a TLS 1.2 cipher whose cipher, digest, `TLS1-PRF`, key exchange or signature is denied;
+  - a TLS group whose key type, key exchange or KEM, or whose hybrid components, are denied, or an `ffdheN` group that `crypto.dh` refuses;
+  - a TLS signature algorithm whose digest or signature is denied, or an `rsa_pss_*` scheme while `rsa.sign` excludes `pss`;
+  - `x509.chain_signature` whose every digest is denied by the `digests` list.
+
+**Warnings** never stop a build:
+
+- validity longer than 400 days ("weakens rollback protection");
+- denying `AES-256-CBC` (OpenSSL encrypts TLS session tickets with it), `SHA1` or `SHA2-224` (tools that use them as identifiers stop working);
+- an `x509.chain_signature` digest that the `digests` list denies;
+- an `rsa_pkcs1_*` TLS signature scheme while `rsa.sign` enforces paddings without `pkcs1`: only verification of peers will work;
+- a TLS group or signature algorithm with no cross-check rule.
+
+<Aside type="note" title="What is not compiled">
+`standard_ref` and every `control` are checked and kept for reporting, but they are not written into `policy.bin`: the enforcers never need them.
+</Aside>

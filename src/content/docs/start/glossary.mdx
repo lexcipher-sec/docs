@@ -1,0 +1,104 @@
+---
+title: Glossary
+description: 'The words these docs use, from anchor to validity window.'
+sidebar:
+  order: 4
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Two pairs of words are easy to mix up. Algorithm **lists** answer `allow`, `audit` or `deny`; parameter **rules** are `enforce`, `audit` or `off`. And the **epoch** is the version number, while the **validity window** is the expiry date.
+</DeebSays>
+
+### Algorithm class
+
+One of the eleven OpenSSL operation types a policy has a table for: `digests`, `ciphers`, `macs`, `kdfs`, `rand`, `keymgmt`, `key_exchange`, `signatures`, `asym_ciphers`, `kem` and `skeymgmt`. Each class has its own allow, audit and deny lists and an optional class default.
+
+### Anchor
+
+See [trust anchor](#trust-anchor).
+
+### Audit
+
+A decision that lets the call proceed and records it. For an algorithm list, `audit` means "allowed, but report every use"; for a parameter rule, `mode: audit` means "report a violation, but let the call proceed". Audit is how a rollout learns what applications really use before anything is blocked.
+
+### Audit event
+
+One JSON object describing a decision: the profile and epoch, the operation, the algorithm, the decision (`audit_use`, `audit_pass`, `enforce_deny`), the rule and, for a parameter rule, what was observed and what was required. Sent by the enforcer to `lexcipher-auditd` over the Unix socket `/run/lexcipher/audit.sock`.
+
+### Backend
+
+The real OpenSSL provider that does the cryptography behind lexcipher: `default` or `fips`. The policy records which one it was built for, and the provider refuses a policy whose backend does not match the one it loaded.
+
+### Class default
+
+An optional `default:` in one algorithm class (for example `crypto.algorithms.digests.default: audit`). It applies to every algorithm of that class that is not listed, and overrides `default_action` for that class only.
+
+### Cross-check
+
+A check `lexcipherctl` runs across sections of a policy, to refuse a policy that would break OpenSSL or contradict itself. For example: a TLS 1.3 suite whose cipher is denied, a hybrid TLS group whose components are denied, or a policy that denies every random number generator.
+
+### default_action
+
+The profile's answer for an algorithm that is neither listed nor covered by a class default, including algorithms a future OpenSSL adds. A strict policy sets `deny`.
+
+### Deny
+
+A decision that makes the call fail the way the API already reports failure. A denied algorithm is not offered at all; a denied key or parameter fails at `init` or key generation. For a parameter rule, the mode is called `enforce`.
+
+### Enforcer
+
+A component that reads `policy.bin` and decides calls: the OpenSSL provider, `lexcipher-guard`, or the Java agent with its native engine.
+
+### Epoch
+
+The policy's version number, a whole number that only goes up. `lexcipherctl apply` refuses to install a policy whose epoch is not higher than the installed one; `lexcipherctl rollback` is the one way back.
+
+### Fail closed
+
+What happens when the policy cannot be used (missing, damaged, unsigned, expired, wrongly owned or writable): the process gets no cryptography, instead of running with no rules. In OpenSSL, the lexcipher provider refuses to initialise and the guard provider keeps `default` from loading in its place. In Java, application cryptography is refused.
+
+### Guard provider
+
+A provider the generated OpenSSL configuration always activates next to lexcipher. Its only job is to make sure OpenSSL never loads `default` automatically, so a failed lexcipher means no cryptography rather than unchecked cryptography. Not to be confused with `lexcipher-guard`.
+
+### Inner library context
+
+A private `OSSL_LIB_CTX` the lexcipher provider creates and loads the backend into. Applications only see lexcipher; lexcipher forwards the calls it allows to the backend in this inner context.
+
+### lexcipher-guard
+
+An optional preload library (`liblexcipher_guard.so`, enabled with `lexcipherctl guard enable`). It applies the policy to OpenSSL's deprecated low-level APIs, which never pass through a provider, and refuses attempts to load other providers, swap the configuration or use engines.
+
+### Pattern
+
+A name with `*` (any run of characters) or `?` (one character), such as `'AES-*-GCM'` or `'SHA3-*'`. Patterns are expanded at build time against the registry; an exact name always beats a pattern.
+
+### policy.bin
+
+The compiled, signed policy: a fixed 1600-byte payload, an 8-byte trailer and an ECDSA P-384 signature. Installed at `/etc/lexcipher/policy.bin`. See [the binary format](/docs/policy/binary-format/).
+
+### Profile
+
+The YAML file a policy is written in, and its identifier, `profile_id` (1 to 31 ASCII characters). One profile at one epoch compiles into one `policy.bin`.
+
+### Registry
+
+The list of every algorithm lexcipher knows, by class: each has a fixed index (1 to 255 within its class), a canonical name and its aliases and OIDs. It is append-only, because the indexes are part of the signed format. `lexcipherctl registry list` prints it.
+
+### Rule
+
+A parameter check: `crypto.rsa.*`, `crypto.ec.*`, `crypto.dh.*`, `crypto.pbkdf2`, `crypto.hmac`, `tls`, `x509.chain_signature`. Each has a `mode`: `enforce`, `audit` or `off`.
+
+### Smoke test
+
+The check `lexcipherctl apply` runs before and after installing a policy: an `openssl` subprocess must get SHA-256 and random bytes from lexcipher. If it cannot, nothing is installed, or the installation is undone.
+
+### Trust anchor
+
+The public half of a policy-signing key, as an uncompressed P-384 point, compiled into an enforcer at build time from the file named by `LEXCIPHER_TRUST_ANCHORS`. An enforcer accepts only policies signed by one of its one to four anchors. See [Keys and trust anchors](/docs/policy/keys-and-trust-anchors/).
+
+### Validity window
+
+The `not_before` and `not_after` times signed into a policy. Outside the window the enforcers refuse the policy and fail closed. It bounds how long an old, looser policy could be replayed.

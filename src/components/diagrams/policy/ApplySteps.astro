@@ -1,0 +1,101 @@
+---
+/** `lexcipherctl apply`: five checks before and after the install; any failure leaves the host as it was. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 430" xml:space="preserve" role="img" aria-label="lexcipherctl apply runs five steps: the signed policy must match the YAML profile; its epoch must be higher than the installed one; the policy is staged and smoke-tested with openssl; the files are installed atomically, keeping the old ones as .prev; and a post-check runs with the system configuration. A failure in the first three steps changes nothing; a failure in the last two rolls everything back. lexcipherctl rollback swaps back to the .prev files.">
+    <defs>
+      <filter id="ap-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ap-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="ap-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B91C1C" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ap-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ap-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ap-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ap-n { font: bold 13px 'Cascadia Code', ui-monospace, monospace; fill: #FFFFFF; }
+      .ap-box { fill: #DBEAFE; stroke: #151515; stroke-width: 2.4; }
+      .ap-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+      .ap-no { fill: none; stroke: #B91C1C; stroke-width: 2; stroke-dasharray: 6 5; }
+    </style>
+
+    <text x="24" y="40" class="ap-t" font-weight="700">$ sudo lexcipherctl apply policy.yaml --policy policy.bin</text>
+
+    <g filter="url(#ap-rough)">
+      <path class="ap-box" d="M24 70 L176 70 L192 86 L192 182 L24 182 Z" style="fill:#FFEDD5"></path>
+      <rect class="ap-box" x="226" y="80" width="146" height="92" rx="10"></rect>
+      <circle cx="242" cy="80" r="13" fill="#151515"></circle>
+      <path class="ap-no" d="M299 172 L299 236" marker-end="url(#ap-ahr)"></path>
+      <rect class="ap-box" x="396" y="80" width="146" height="92" rx="10"></rect>
+      <circle cx="412" cy="80" r="13" fill="#151515"></circle>
+      <path class="ap-no" d="M469 172 L469 236" marker-end="url(#ap-ahr)"></path>
+      <rect class="ap-box" x="566" y="80" width="146" height="92" rx="10"></rect>
+      <circle cx="582" cy="80" r="13" fill="#151515"></circle>
+      <path class="ap-no" d="M639 172 L639 236" marker-end="url(#ap-ahr)"></path>
+      <rect class="ap-box" x="736" y="80" width="146" height="92" rx="10"></rect>
+      <circle cx="752" cy="80" r="13" fill="#151515"></circle>
+      <path class="ap-no" d="M809 172 L809 236" marker-end="url(#ap-ahr)"></path>
+      <rect class="ap-box" x="906" y="80" width="146" height="92" rx="10"></rect>
+      <circle cx="922" cy="80" r="13" fill="#151515"></circle>
+      <path class="ap-no" d="M979 172 L979 236" marker-end="url(#ap-ahr)"></path>
+      <path class="ap-ln" d="M192 126 L222 126" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M372 126 L392 126" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M542 126 L562 126" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M712 126 L732 126" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M882 126 L902 126" marker-end="url(#ap-ah)"></path>
+      <rect x="906" y="14" width="146" height="40" rx="10" fill="#E3F4EC" stroke="#047857" stroke-width="2.4"></rect>
+      <path class="ap-ln" d="M979 80 L979 58" style="stroke:#047857" marker-end="url(#ap-ah)"></path>
+      <rect x="226" y="240" width="486" height="52" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <rect x="736" y="240" width="316" height="52" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+    </g>
+
+    <text x="242" y="85" class="ap-n" text-anchor="middle">1</text>
+    <text x="299" y="114" class="ap-t" text-anchor="middle" font-weight="700">same profile</text>
+    <text x="299" y="136" class="ap-ts" text-anchor="middle">id, epoch and</text>
+    <text x="299" y="154" class="ap-ts" text-anchor="middle">backend match</text>
+    <text x="412" y="85" class="ap-n" text-anchor="middle">2</text>
+    <text x="469" y="114" class="ap-t" text-anchor="middle" font-weight="700">epoch goes up</text>
+    <text x="469" y="136" class="ap-ts" text-anchor="middle">higher than the</text>
+    <text x="469" y="154" class="ap-ts" text-anchor="middle">installed one</text>
+    <text x="582" y="85" class="ap-n" text-anchor="middle">3</text>
+    <text x="639" y="114" class="ap-t" text-anchor="middle" font-weight="700">stage + smoke</text>
+    <text x="639" y="136" class="ap-ts" text-anchor="middle">SHA-256 and RAND</text>
+    <text x="639" y="154" class="ap-ts" text-anchor="middle">from lexcipher</text>
+    <text x="752" y="85" class="ap-n" text-anchor="middle">4</text>
+    <text x="809" y="114" class="ap-t" text-anchor="middle" font-weight="700">install</text>
+    <text x="809" y="136" class="ap-ts" text-anchor="middle">old → *.prev,</text>
+    <text x="809" y="154" class="ap-ts" text-anchor="middle">atomic renames</text>
+    <text x="922" y="85" class="ap-n" text-anchor="middle">5</text>
+    <text x="979" y="114" class="ap-t" text-anchor="middle" font-weight="700">post-check</text>
+    <text x="979" y="136" class="ap-ts" text-anchor="middle">system config,</text>
+    <text x="979" y="154" class="ap-ts" text-anchor="middle">same smoke test</text>
+    <text x="38" y="98" class="ap-t" font-weight="700">inputs</text>
+    <text x="38" y="124" class="ap-ts">policy.yaml</text>
+    <text x="38" y="144" class="ap-ts">policy.bin</text>
+    <text x="38" y="164" class="ap-ts">(signed)</text>
+    <text x="979" y="39" class="ap-t" text-anchor="middle" style="fill:#047857" font-weight="700">✓ installed</text>
+    <text x="469" y="264" class="ap-t" text-anchor="middle" style="fill:#B91C1C" font-weight="700">refused: nothing was changed</text>
+    <text x="469" y="282" class="ap-lbl" text-anchor="middle">the installed policy keeps running</text>
+    <text x="894" y="264" class="ap-t" text-anchor="middle" style="fill:#B91C1C" font-weight="700">failed: everything undone</text>
+    <text x="894" y="282" class="ap-lbl" text-anchor="middle">files and backups restored</text>
+
+    <path d="M10 320 L1090 320" fill="none" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="7 7"></path>
+
+    <g filter="url(#ap-rough)">
+      <rect class="ap-box" x="24" y="346" width="240" height="60" rx="10" style="fill:#FFFFFF"></rect>
+      <rect class="ap-box" x="420" y="346" width="200" height="60" rx="10" style="fill:#FFEDD5"></rect>
+      <rect class="ap-box" x="704" y="346" width="200" height="60" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="ap-ln" d="M620 366 C650 352 674 352 700 366" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M704 388 C674 402 650 402 624 388" marker-end="url(#ap-ah)"></path>
+    </g>
+    <text x="144" y="372" class="ap-t" text-anchor="middle" font-weight="700">lexcipherctl rollback</text>
+    <text x="144" y="392" class="ap-ts" text-anchor="middle">swaps current ⇄ *.prev</text>
+    <text x="520" y="372" class="ap-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="520" y="392" class="ap-ts" text-anchor="middle">epoch 7 (current)</text>
+    <text x="804" y="372" class="ap-t" text-anchor="middle" font-weight="700">policy.bin.prev</text>
+    <text x="804" y="392" class="ap-ts" text-anchor="middle">epoch 6</text>
+    <text x="930" y="372" class="ap-lbl">every managed file</text>
+    <text x="930" y="388" class="ap-lbl">has its own .prev</text>
+  </svg>
+  <figcaption>Steps 1 to 3 run before anything is written: a failure there leaves the host as it was. Steps 4 and 5 are undone if they fail. <code>lexcipherctl rollback</code> swaps the installed files with the <code>.prev</code> copies.</figcaption>
+</figure>
