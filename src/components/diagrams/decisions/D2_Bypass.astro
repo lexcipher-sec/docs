@@ -1,0 +1,68 @@
+---
+/** ADR 0027: three routes around the policy tables, and what closes each one. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 400" xml:space="preserve" role="img" aria-label="Three bypass routes. One: the backend fetches PBKDF2 for itself inside the inner library context; lexcipher-inner serves a wrapped PBKDF2 there. Two: with the fips backend the base provider is active and, from OpenSSL 3.6, exports MD5 and SHA-1; default_properties fips=yes hides them. Three: pkcs11-provider serves digests from the token; the generated section blocks digest operations.">
+    <defs>
+      <filter id="d2b-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2b-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2b-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2b-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2b-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2b-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2b-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2b-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2b-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2b-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <text x="20" y="30" class="d2b-lbl">BYPASS ROUTE</text>
+    <text x="380" y="30" class="d2b-lbl">WHERE IT WOULD SLIP</text>
+    <text x="760" y="30" class="d2b-lbl">WHAT CLOSES IT</text>
+    <g filter="url(#d2b-rough)">
+      <rect class="d2b-box" x="20" y="50" width="320" height="96" rx="10"></rect>
+      <rect class="d2b-box" x="380" y="58" width="320" height="80" rx="10" style="fill:#DBEAFE"></rect>
+      <rect x="760" y="50" width="320" height="96" rx="10" fill="#E3F4EC" stroke="#047857" stroke-width="2.4"></rect>
+      <rect class="d2b-box" x="20" y="170" width="320" height="96" rx="10"></rect>
+      <rect class="d2b-box" x="380" y="178" width="320" height="80" rx="10" style="fill:#DBEAFE"></rect>
+      <rect x="760" y="170" width="320" height="96" rx="10" fill="#E3F4EC" stroke="#047857" stroke-width="2.4"></rect>
+      <rect class="d2b-box" x="20" y="290" width="320" height="96" rx="10"></rect>
+      <rect class="d2b-box" x="380" y="298" width="320" height="80" rx="10" style="fill:#DBEAFE"></rect>
+      <rect x="760" y="290" width="320" height="96" rx="10" fill="#E3F4EC" stroke="#047857" stroke-width="2.4"></rect>
+      <path class="d2b-ln" d="M340 98 L378 98" style="stroke:#B3261E" marker-end="url(#d2b-ahr)"></path>
+      <path class="d2b-ln" d="M340 218 L378 218" style="stroke:#B3261E" marker-end="url(#d2b-ahr)"></path>
+      <path class="d2b-ln" d="M340 338 L378 338" style="stroke:#B3261E" marker-end="url(#d2b-ahr)"></path>
+      <path class="d2b-ln" d="M700 98 L758 98" style="stroke:#047857" marker-end="url(#d2b-ahg)"></path>
+      <path class="d2b-ln" d="M700 218 L758 218" style="stroke:#047857" marker-end="url(#d2b-ahg)"></path>
+      <path class="d2b-ln" d="M700 338 L758 338" style="stroke:#047857" marker-end="url(#d2b-ahg)"></path>
+    </g>
+    <text x="38" y="80" class="d2b-t" font-weight="700">backend-internal fetch</text>
+    <text x="38" y="104" class="d2b-ts">PKCS#8 key encryption → PBKDF2</text>
+    <text x="38" y="126" class="d2b-ts">2048 iterations, never seen</text>
+    <text x="398" y="92" class="d2b-t" font-weight="700">inner library context</text>
+    <text x="398" y="116" class="d2b-ts">the backend fetches for itself</text>
+    <text x="778" y="80" class="d2b-t" font-weight="700">lexcipher-inner</text>
+    <text x="778" y="104" class="d2b-ts">?provider=lexcipher-inner</text>
+    <text x="778" y="126" class="d2b-ts">wrapped PBKDF2 → checked</text>
+
+    <text x="38" y="200" class="d2b-t" font-weight="700">base on OpenSSL ≥ 3.6</text>
+    <text x="38" y="224" class="d2b-ts">base also exports MD5, SHA-1</text>
+    <text x="38" y="246" class="d2b-ts">fips backend still needs base</text>
+    <text x="398" y="212" class="d2b-t" font-weight="700">parent library context</text>
+    <text x="398" y="236" class="d2b-ts">base active for encoders</text>
+    <text x="778" y="200" class="d2b-t" font-weight="700">default_properties</text>
+    <text x="778" y="224" class="d2b-ts">fips=yes,?provider=lexcipher</text>
+    <text x="778" y="246" class="d2b-ts">base's MD5 doesn't match fips=yes</text>
+
+    <text x="38" y="320" class="d2b-t" font-weight="700">pkcs11 serves digests</text>
+    <text x="38" y="344" class="d2b-ts">a denied digest is fetched</text>
+    <text x="38" y="366" class="d2b-ts">from the token instead</text>
+    <text x="398" y="332" class="d2b-t" font-weight="700">global fetch falls through</text>
+    <text x="398" y="356" class="d2b-ts">to pkcs11-provider</text>
+    <text x="778" y="320" class="d2b-t" font-weight="700">generated pkcs11 section</text>
+    <text x="778" y="344" class="d2b-ts">block-operations = digest</text>
+    <text x="778" y="366" class="d2b-ts">HSM keys keep working</text>
+  </svg>
+</figure>

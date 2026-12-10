@@ -1,0 +1,69 @@
+---
+title: '0035: Java names are mapped onto the registry by their parts'
+description: 'A Java or Bouncy Castle name is split into every registry entry it uses, and every part can deny.'
+sidebar:
+  order: 35
+  label: '0035 · Names by parts'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+import NameParts from '../../../components/diagrams/decisions/D2_NameParts.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04
+
+## Context
+
+Java and Bouncy Castle use their own names: `SHA256withRSA`,
+`PBEWithSHAAnd3-KeyTripleDES-CBC`, `ECDHwithSHA256KDF`, `MLDSA65-ECDSA-P256-SHA512`, and OIDs.
+The registry uses OpenSSL's names ([0024](/docs/decisions/0024-full-openssl-coverage-registry-v2/)).
+
+A first coverage run found 1,882 of about 2,640 names falling through to the defaults, and one
+real gap: `DSTU7624-512GMAC` was decided by `GMAC` alone.
+
+## Decision
+
+`native/src/decide.rs` maps a name onto **all the registry entries it uses** (digest; cipher with
+size and mode; MAC; KDF; key exchange; signature; KEM; curve) and takes the strictest result.
+
+1. **Every part can deny.** A name is allowed only if all its parts are.
+2. **Unknown parts never pass silently.** A part the registry can't name resolves through the
+   class default and `default_action`, as the OpenSSL provider does for an unknown algorithm.
+3. **An open parameter takes the most permissive candidate**: `AES` without a size, or `ML-DSA`
+   without a parameter set. The concrete value is checked when it is known, at `init` or at key
+   generation.
+4. **Signatures follow OpenSSL:** the combined entry (`RSA-SHA2-256`) when the registry has one,
+   otherwise the key's signature algorithm (`RSA`), always together with the digest.
+5. **Length variants** of one OpenSSL algorithm map to it (`BLAKE2B-256` → `BLAKE2B-512`,
+   `SHAKE128-256` → `SHAKE-128`). **Hybrids** map to every component (`X-WING` → `ML-KEM-768` +
+   `X25519` + `SHA3-256`).
+
+<NameParts />
+
+Examples from `native/tests/composition.rs`:
+
+| Java name | Used as | Parts checked |
+|---|---|---|
+| `SHA256withRSA` | `Signature` | signature `RSA-SHA2-256`, digest `SHA2-256` |
+| `MD5withRSA` | `Signature` | signature `RSA` (no combined entry), digest `MD5` |
+| `PBEWithSHAAnd3-KeyTripleDES-CBC` | `Cipher` | digest `SHA1`, cipher `DES-EDE3-CBC`, KDF `PKCS12KDF` |
+| `X-WING` | `KeyPairGenerator` | key managers `ML-KEM-768` and `X25519` |
+| `DSTU7624-512GMAC` | `Mac` | MAC `GMAC`, plus a cipher the registry can't name (→ defaults) |
+
+## Consequences
+
+- After the rewrite, 1,166 names map and 1,020 are outside the registry (GOST, Skein, Falcon …).
+  Each of those families is reviewed in `tests/inventory/unmapped.txt`
+  ([0036](/docs/decisions/0036-java-coverage-proof/)).
+- `native/tests/composition.rs` proves rule 1 for about 60 representative names.
+
+## Alternatives considered
+
+- **A hand-written name table:** can't keep up with Bouncy Castle releases, and hides partial
+  matches.
+- **Decide by the outer name only:** that is exactly the `DSTU7624-512GMAC` gap.
+
+## Related
+
+- [0024: the registry](/docs/decisions/0024-full-openssl-coverage-registry-v2/)
+- [0034: interception](/docs/decisions/0034-java-interception-and-keys/)
+- [0036: coverage proof](/docs/decisions/0036-java-coverage-proof/)

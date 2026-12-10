@@ -1,0 +1,62 @@
+---
+/** ADR 0026: operation-time checks. The backend keeps its ctx; a side table keyed by the ctx pointer holds the facts; the decision is made at the operation. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 425" xml:space="preserve" role="img" aria-label="An RSA signature goes through newctx, sign_init, set_ctx_params and sign on the backend's own context. lexcipher creates a side-table entry at newctx and records the key size at init. At sign it reads the padding and digest from the backend at that moment, combines them with the recorded facts, and allows or denies.">
+    <defs>
+      <filter id="d2s-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2s-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2s-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2s-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2s-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2s-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2s-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2s-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2s-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2s-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <text x="20" y="30" class="d2s-lbl">CALLS ON THE BACKEND'S OWN CTX, IN ORDER</text>
+    <g filter="url(#d2s-rough)">
+      <rect class="d2s-box" x="20" y="50" width="200" height="56" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2s-box" x="290" y="50" width="200" height="56" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2s-box" x="560" y="50" width="200" height="56" rx="10"></rect>
+      <rect class="d2s-box" x="830" y="50" width="200" height="56" rx="10" style="fill:#DBEAFE"></rect>
+      <path class="d2s-ln" d="M220 78 L288 78" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-ln" d="M490 78 L558 78" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-ln" d="M760 78 L828 78" marker-end="url(#d2s-ah)"></path>
+      <rect class="d2s-box" x="20" y="195" width="780" height="110" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="d2s-ln" d="M120 160 L120 192" stroke-dasharray="5 5" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-ln" d="M390 160 L390 192" stroke-dasharray="5 5" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-ln" d="M930 160 L930 196" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-ln" d="M800 248 L876 248" marker-end="url(#d2s-ah)"></path>
+      <path class="d2s-box" d="M880 248 L930 200 L980 248 L930 296 Z" style="fill:#FEF3C7"></path>
+      <path class="d2s-ln" d="M912 282 L884 326" style="stroke:#047857" marker-end="url(#d2s-ahg)"></path>
+      <path class="d2s-ln" d="M948 282 L990 326" style="stroke:#B91C1C" marker-end="url(#d2s-ahr)"></path>
+      <rect x="836" y="330" width="88" height="44" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="950" y="330" width="96" height="44" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+    </g>
+    <text x="120" y="84" class="d2s-t" text-anchor="middle" font-weight="700">newctx</text>
+    <text x="390" y="84" class="d2s-t" text-anchor="middle" font-weight="700">sign_init(key)</text>
+    <text x="660" y="84" class="d2s-t" text-anchor="middle" font-weight="700">set_ctx_params</text>
+    <text x="930" y="84" class="d2s-t" text-anchor="middle" font-weight="700">sign</text>
+    <text x="120" y="130" class="d2s-ts" text-anchor="middle">create the entry</text>
+    <text x="120" y="148" class="d2s-ts" text-anchor="middle">{slot, provctx}</text>
+    <text x="390" y="130" class="d2s-ts" text-anchor="middle">record key facts</text>
+    <text x="390" y="148" class="d2s-ts" text-anchor="middle">RSA, 2048 bits</text>
+    <text x="660" y="130" class="d2s-ts" text-anchor="middle">padding may change</text>
+    <text x="660" y="148" class="d2s-ts" text-anchor="middle">not trusted yet</text>
+    <text x="930" y="130" class="d2s-ts" text-anchor="middle">read pad + digest</text>
+    <text x="930" y="148" class="d2s-ts" text-anchor="middle">from the backend now</text>
+    <text x="40" y="226" class="d2s-t" font-weight="700">side table   ctx pointer → facts</text>
+    <text x="40" y="256" class="d2s-ts">0x55e1…a0   slot=RSA-SHA2-256   bits=2048</text>
+    <text x="40" y="280" class="d2s-ts">0x55e1…f8   slot=PBKDF2   iter=600000   salt=16</text>
+    <text x="812" y="240" class="d2s-lbl">facts</text>
+    <text x="930" y="253" class="d2s-ts" text-anchor="middle">decide</text>
+    <text x="880" y="357" class="d2s-t" text-anchor="middle" font-weight="700" style="fill:#047857">allow</text>
+    <text x="998" y="357" class="d2s-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">deny</text>
+    <text x="20" y="408" class="d2s-ts" style="fill:#B3261E">unknown ctx → fail closed · opaque-key entry points (DERIVE_SKEY, MAC_INIT_SKEY) removed</text>
+  </svg>
+</figure>

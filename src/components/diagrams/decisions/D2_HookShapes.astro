@@ -1,0 +1,58 @@
+---
+/** ADR 0038: the four shapes the ASM weaver uses to add a call into Hooks. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 470" xml:space="preserve" role="img" aria-label="The four hook shapes. ENTER adds a call at the start of the method, for example Mac.init calls Hooks.macInit. EXIT adds a call before each normal return, for example generateKeyPair passes the generated key pair to Hooks.keyPair. REWRITE replaces one argument, for example the RSA key size passed to initialize. GUARD wraps every exit, exceptions included, and is used only for Bouncy Castle's ChaCha20Poly1305.">
+    <defs>
+      <filter id="d2h-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2h-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2h-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2h-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2h-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2h-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2h-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2h-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2h-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2h-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <g filter="url(#d2h-rough)">
+      <rect class="d2h-box" x="20" y="20" width="520" height="200" rx="12"></rect>
+      <rect class="d2h-box" x="560" y="20" width="520" height="200" rx="12"></rect>
+      <rect class="d2h-box" x="20" y="240" width="520" height="200" rx="12"></rect>
+      <rect class="d2h-box" x="560" y="240" width="520" height="200" rx="12" style="fill:#FFEDD5"></rect>
+    </g>
+    <text x="40" y="52" class="d2h-t" font-weight="700">1  ENTER</text>
+    <text x="40" y="74" class="d2h-lbl">at entry · e.g. Mac.init</text>
+    <text x="40" y="108" class="d2h-ts">public final void init(Key key) {</text>
+    <text x="40" y="130" class="d2h-ts" style="fill:#B3261E">  Hooks.macInit(this, key);        // added</text>
+    <text x="40" y="152" class="d2h-ts">  … original body …</text>
+    <text x="40" y="174" class="d2h-ts">}</text>
+
+    <text x="580" y="52" class="d2h-t" font-weight="700">2  EXIT</text>
+    <text x="580" y="74" class="d2h-lbl">before each normal return · key-pair generators</text>
+    <text x="580" y="108" class="d2h-ts">public KeyPair generateKeyPair() {</text>
+    <text x="580" y="130" class="d2h-ts">  … original body …</text>
+    <text x="580" y="152" class="d2h-ts" style="fill:#B3261E">  Hooks.keyPair(pair);             // added</text>
+    <text x="580" y="174" class="d2h-ts">  return pair;</text>
+    <text x="580" y="196" class="d2h-ts">}</text>
+
+    <text x="40" y="272" class="d2h-t" font-weight="700">3  REWRITE</text>
+    <text x="40" y="294" class="d2h-lbl">replace one argument · RSA upgrade</text>
+    <text x="40" y="328" class="d2h-ts">void initialize(int bits, SecureRandom r) {</text>
+    <text x="40" y="350" class="d2h-ts" style="fill:#B3261E">  bits = Hooks.upgradeSize(this, bits); // added</text>
+    <text x="40" y="372" class="d2h-ts">  … original body …</text>
+    <text x="40" y="394" class="d2h-ts">}</text>
+
+    <text x="580" y="272" class="d2h-t" font-weight="700">4  GUARD</text>
+    <text x="580" y="294" class="d2h-lbl">every exit, exceptions too · BC ChaCha20Poly1305 only</text>
+    <text x="580" y="328" class="d2h-ts" style="fill:#B3261E">  Hooks.enterChaChaPoly();         // added</text>
+    <text x="580" y="350" class="d2h-ts">  try { … original body … }</text>
+    <text x="580" y="372" class="d2h-ts" style="fill:#B3261E">  on every exit:</text>
+    <text x="580" y="394" class="d2h-ts" style="fill:#B3261E">    Hooks.exitChaChaPoly();        // added</text>
+    <text x="20" y="462" class="d2h-ts">no new members → loaded classes can be retransformed · hooked methods get 4 more stack slots</text>
+  </svg>
+  <figcaption>Every hook is a static call into <code>Hooks</code>. Methods without hooks are copied unchanged.</figcaption>
+</figure>

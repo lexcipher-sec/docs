@@ -1,0 +1,96 @@
+---
+title: '0024: Full OpenSSL coverage with a per-class registry and format v2'
+description: 'Every algorithm OpenSSL exposes gets an ID per class, generated from real builds, with class defaults for anything new.'
+sidebar:
+  order: 24
+  label: '0024 · Registry v2'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import Resolution from '../../../components/diagrams/decisions/D2_Resolution.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Supersedes the format v1 registry · Relates to ADR 0008, [0021](/docs/decisions/0021-test-matrix-wolfi-containers/), [0023](/docs/decisions/0023-yaml-profiles-serde-saphyr/)
+
+## Context
+
+A profile must be able to govern **every** algorithm OpenSSL exposes, not a hand-picked list.
+The inventories measured from real builds (`tools/openssl-inventory.sh`) showed the size:
+
+- EL10 with OpenSSL 3.5.8 and the `default`, `legacy` and `base` providers serves **338**
+  algorithm implementations: 158 ciphers, 58 signatures, 39 key managers and more.
+- OpenSSL 3.6 and 4.0 add SLH-DSA, more post-quantum names and new KDFs.
+
+The first format (v1) had a single 8-bit ID space shared by every class, so at most 255
+algorithms in total. It could not hold that. v1 also stored a minimum OpenSSL *minor*
+version, so a "3.5 or newer" policy wrongly rejected OpenSSL 4.0.
+
+## Decision
+
+1. **IDs are `(class, idx)`**, with `idx` from 1 to 255 in each class. There are 14 classes:
+   the 11 provider operations (digest, cipher, mac, kdf, rand, keymgmt, keyexch, signature,
+   asym_cipher, kem, skeymgmt) and three parameter domains (curve, tls_group, tls_sigalg).
+2. **One source of truth:** `crates/lexcipher-format/registry/algorithms.tsv`. It is
+   append-only:
+   ```text
+   # class<TAB>index<TAB>canonical:alias:...   index 0 is reserved per class.
+   digest	1	MD5:SSL3-MD5:1.2.840.113549.2.5
+   digest	6	SHA1:SHA-1:SSL3-SHA1:1.3.14.3.2.26
+   digest	8	SHA2-256:SHA-256:SHA256:2.16.840.1.101.3.4.2.1
+   ```
+   `build.rs` generates the lookup table and fails the build on a duplicate index or an
+   ambiguous alias. `tools/registry-sync.py` merges inventories from any OpenSSL build: a new
+   name gets the next free index, a new alias is appended. Nothing is ever renumbered.
+3. **Drift gate.** `lexcipherctl registry check <inventory>` fails if the running OpenSSL has
+   any implementation the registry doesn't know. The tests run it on every OpenSSL in the
+   test matrix.
+4. **Format v2** (a 1408-byte payload):
+   - a 2-bit mode (allow, audit, deny) per algorithm, packed into 64 bytes per class;
+   - `class_defaults[16]`;
+   - a TLS rule: allowed groups and signature algorithms, minimum protocol, mode;
+   - `min_openssl` packed as `major << 4 | minor`, so 4.0 is correctly newer than 3.5.
+5. **Resolution order at run time:** the explicit entry, then the class default, then the
+   global `default_action`.
+6. **YAML** gets a per-class `default:` and `*` / `?` patterns that match every alias. An exact
+   name beats a pattern, and two patterns that conflict are an error.
+7. **ENCODER, DECODER and STORE stay unclassified pass-through.** They only (de)serialise.
+   Every primitive they need, such as a PBE cipher or a KDF, is fetched through a policed
+   class.
+
+<Resolution />
+
+```yaml
+crypto:
+  algorithms:
+    digests:
+      default: deny                    # class default
+      allow: [SHA2-256, SHA2-384, SHA2-512, 'SHA3-*']
+      audit: [SHA1]
+    ciphers:
+      deny: ['CAMELLIA-*']
+      allow: [CAMELLIA-256-CBC]        # exact name beats the pattern
+```
+
+<Aside title="Why this keeps deny-by-default closed">
+An algorithm that a future OpenSSL adds isn't in the registry yet, so it has no explicit
+entry. It falls to the class default and then to `default_action`. A profile that denies by
+default stays closed against algorithms nobody has reviewed.
+</Aside>
+
+## Consequences
+
+- The first registry had 440 entries. Ciphers are the fullest class, at 158 of 255.
+- v1 policies are rejected with `UnsupportedVersion`. Nothing had been deployed yet.
+- Curves list only what the inventoried builds expose (EL10 restricts itself to 13). A curve
+  no inventoried build ships falls to the defaults until one does.
+
+## Alternatives considered
+
+- **16-bit global IDs and one byte per mode:** tables over 2 KiB, and no per-class defaults.
+- **Algorithm names as strings in the policy:** unbounded parsing inside the provider, and no
+  fixed layout to verify.
+
+## Related
+
+- [0023: YAML profiles](/docs/decisions/0023-yaml-profiles-serde-saphyr/)
+- [0026: operation-time checks](/docs/decisions/0026-operation-checks-side-table/)
+- [0035: Java names mapped by their parts](/docs/decisions/0035-java-name-mapping-by-parts/)

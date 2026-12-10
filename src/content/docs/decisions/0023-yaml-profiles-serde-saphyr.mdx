@@ -1,0 +1,61 @@
+---
+title: '0023: YAML profiles are the only source of rules'
+description: 'Rules live in YAML profiles, parsed by serde-saphyr in lexcipherctl only, with strict validation.'
+sidebar:
+  order: 23
+  label: '0023 · YAML profiles'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Relates to ADR 0003 (compiled, signed policy)
+
+## Context
+
+In the first prototype the rules were hard-coded in a `lexcipherctl dev-policy` command. That
+can't work for real use. A policy owner must write the rules, one file per standard they
+follow, review them like code, and compile them into `policy.bin`.
+
+The usual Rust YAML crates were not an option: `serde_yaml` is deprecated and `serde_yml` is
+unmaintained.
+
+## Decision
+
+- **YAML profiles are the only place rules live** (schema v1, `crates/lexcipherctl/src/schema.rs`).
+  `lexcipherctl` has no built-in rule sets. `dev-policy` is gone, and the tests build their
+  policies from profiles too.
+- **Parser: `serde-saphyr` 2.x.** It is pure Rust, maintained and serde-compatible. Only
+  `lexcipherctl` depends on it. The provider never parses YAML; it reads the compiled binary
+  (ADR 0003).
+- **Strict by construction.** Every struct uses `deny_unknown_fields`. Unknown algorithm names
+  and patterns that match nothing are errors. A typo can never silently drop a rule.
+- **All errors at once.** `lexcipherctl validate` and `build` collect every error, not just the
+  first. They also run cross-layer checks that refuse a profile which would break OpenSSL or
+  its own TLS lists:
+  - no DRBG allowed, or CTR-DRBG without AES-256-CTR;
+  - TLS 1.3 suites allowed without TLS13-KDF, HKDF or HMAC;
+  - hybrid groups allowed without their X25519, ECDH or ML-KEM components;
+  - `rsa_pss_*` signature algorithms allowed while PSS is excluded.
+- `control:` and `standard_ref` fields are parsed and type-checked now. They feed a compliance
+  report, not the binary policy.
+
+```console
+$ lexcipherctl validate profiles/my-profile.yaml
+$ lexcipherctl build profiles/my-profile.yaml --out policy.bin --sign-key policy-signing.pem
+```
+
+## Consequences
+
+- Standards become data. Supporting a new standard means writing a new YAML profile, not
+  changing code.
+- Profile owners get every mistake in one run, with the reason, before anything is deployed.
+
+## Alternatives considered
+
+- **TOML**: no anchors, and awkward for long nested lists of algorithm names.
+- **`serde_yaml` / `serde_yml`**: deprecated and unmaintained.
+
+## Related
+
+- [0024: per-class registry and format v2](/docs/decisions/0024-full-openssl-coverage-registry-v2/)
+- [0025: policy signing](/docs/decisions/0025-policy-signing-ecdsa-p384/)

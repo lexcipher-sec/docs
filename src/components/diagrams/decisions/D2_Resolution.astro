@@ -1,0 +1,57 @@
+---
+/** ADR 0024: how a fetch is resolved: explicit entry → class default → default_action. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 400" xml:space="preserve" role="img" aria-label="A fetch of SHA3-384 in the digest class is resolved in three steps: the explicit entry for that algorithm, then the digest class default, then the global default_action. The first step that is set decides allow, audit or deny. A name the registry does not know skips the first step, so a deny-by-default profile stays closed.">
+    <defs>
+      <filter id="d2r-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2r-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2r-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2r-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2r-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2r-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2r-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2r-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2r-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2r-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <text x="24" y="30" class="d2r-lbl">A FETCH</text>
+    <text x="330" y="30" class="d2r-lbl">RESOLUTION ORDER</text>
+    <text x="762" y="30" class="d2r-lbl">RESULT</text>
+    <g filter="url(#d2r-rough)">
+      <rect class="d2r-box" x="24" y="150" width="230" height="100" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2r-box" x="330" y="60" width="320" height="70" rx="10"></rect>
+      <rect class="d2r-box" x="330" y="165" width="320" height="70" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2r-box" x="330" y="270" width="320" height="70" rx="10" style="fill:#FFEDD5"></rect>
+      <rect class="d2r-box" x="760" y="150" width="210" height="120" rx="10"></rect>
+      <path class="d2r-ln" d="M254 200 C290 200 296 98 328 96" marker-end="url(#d2r-ah)"></path>
+      <path class="d2r-ln" d="M490 130 L490 162" marker-end="url(#d2r-ah)"></path>
+      <path class="d2r-ln" d="M490 235 L490 267" marker-end="url(#d2r-ah)"></path>
+      <path class="d2r-ln" d="M650 95 C710 95 716 172 757 180" marker-end="url(#d2r-ah)"></path>
+      <path class="d2r-ln" d="M650 200 L757 210" marker-end="url(#d2r-ah)"></path>
+      <path class="d2r-ln" d="M650 305 C710 305 716 250 757 242" marker-end="url(#d2r-ah)"></path>
+    </g>
+    <text x="139" y="186" class="d2r-t" text-anchor="middle" font-weight="700">EVP_MD_fetch</text>
+    <text x="139" y="208" class="d2r-ts" text-anchor="middle">"SHA3-384"</text>
+    <text x="139" y="228" class="d2r-ts" text-anchor="middle">class: digest</text>
+    <text x="350" y="90" class="d2r-t" font-weight="700">1  explicit entry</text>
+    <text x="350" y="113" class="d2r-ts">digest SHA3-384 in the table</text>
+    <text x="350" y="195" class="d2r-t" font-weight="700">2  class default</text>
+    <text x="350" y="218" class="d2r-ts">digests: default: deny</text>
+    <text x="350" y="300" class="d2r-t" font-weight="700">3  default_action</text>
+    <text x="350" y="323" class="d2r-ts">global, from the profile</text>
+    <text x="500" y="152" class="d2r-lbl">not set</text>
+    <text x="500" y="257" class="d2r-lbl">not set</text>
+    <text x="668" y="86" class="d2r-lbl">set</text>
+    <text x="668" y="196" class="d2r-lbl">set</text>
+    <text x="668" y="298" class="d2r-lbl">always set</text>
+    <text x="865" y="188" class="d2r-t" text-anchor="middle" font-weight="700" style="fill:#047857">allow</text>
+    <text x="865" y="214" class="d2r-t" text-anchor="middle" font-weight="700" style="fill:#B45309">audit</text>
+    <text x="865" y="240" class="d2r-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">deny</text>
+    <text x="24" y="380" class="d2r-ts" style="fill:#B3261E">a name a newer OpenSSL adds (not in the registry yet) skips step 1: deny-by-default stays closed</text>
+  </svg>
+  <figcaption>Each algorithm ID is <code>(class, idx)</code>. The first step that is set decides.</figcaption>
+</figure>

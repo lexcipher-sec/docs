@@ -1,0 +1,82 @@
+---
+title: '0025: Policies are signed with ECDSA P-384 and verified by the backend'
+description: 'How policy.bin is signed with the openssl CLI, which keys are trusted, and where the signature is checked.'
+sidebar:
+  order: 25
+  label: '0025 · Policy signing'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Implements ADR 0007 (signature algorithm) and ADR 0003 (signed policy)
+
+## Context
+
+A policy is only worth enforcing if nobody but its owner can change it. ADR 0003 decided that
+`policy.bin` is signed, and ADR 0007 chose the kind of algorithm. This decision fixes the
+details: the exact algorithm, who signs, which keys are trusted, and who verifies.
+
+## Decision
+
+### Algorithm
+
+ECDSA P-384 with SHA-384 over the payload bytes. The trailer records `sig_alg = 1` and a DER
+signature. Both the FIPS and the default backend accept it.
+
+### Signing
+
+`lexcipherctl` links no crypto library. It runs the `openssl` CLI:
+
+```console
+$ lexcipherctl build profile.yaml --out policy.bin --sign-key policy-signing.pem
+```
+
+- It calls `openssl dgst -sha384 -sign` with `OPENSSL_CONF=/dev/null`. A host that already
+  loads lexcipher therefore can't influence how its own next policy is signed.
+- The key is anything the CLI accepts: a PEM file, or a `pkcs11:` URI with the pkcs11
+  provider for a key in an HSM.
+- Every signature is verified before the file is written. A key that isn't P-384 is refused.
+
+### Trust anchors
+
+One to four uncompressed P-384 public points are compiled into the provider from the file
+named by `LEXCIPHER_TRUST_ANCHORS` (hex, produced by `lexcipherctl anchor`).
+
+- **No anchors means every signed policy fails closed.**
+- **Rotation:** ship a provider with the old and the new anchor, re-sign the policy with the
+  new key, then ship a provider without the old anchor.
+
+### Verification
+
+The signature is verified inside the provider's **inner** library context, by the backend
+itself. With the `fips` backend, the FIPS module checks it. The public key is built with
+`EVP_PKEY_fromdata` from the raw point, because `fips.so` has no decoders. Errors from
+anchors that don't match are removed again, so the application's error queue stays clean.
+
+### Release and development builds
+
+Release builds accept only `sig_alg = 1`. Development builds (ADR 0018) also accept unsigned
+policies. Test keys are named `tests/keys/TEST-ONLY-*`, and a shipped library must never
+embed their anchor.
+
+<Aside type="caution" title="Keep the signing key off CI">
+The production signing key never goes to CI. Release builds get only the *public* anchor.
+</Aside>
+
+## Consequences
+
+- The tests run a release-like build. A signed policy is accepted, and an unsigned, wrong-key
+  or tampered policy fails closed, on both the `default` and the `fips` backend.
+
+## Alternatives considered
+
+- **Ed25519:** not approved in every FIPS module lexcipher targets.
+- **ML-DSA-65:** reserved as `sig_alg = 3` for a post-quantum future. It needs OpenSSL 3.5 or
+  newer on every target.
+- **A Rust crypto crate inside `lexcipherctl`:** a second crypto implementation to trust, and
+  HSM support would need its own PKCS#11 code.
+
+## Related
+
+- [0028: apply refuses unsigned policies](/docs/decisions/0028-phase1-apply-generators-auditd/)
+- [0033: the Java engine verifies the same signature](/docs/decisions/0033-java-engine-rust-jni/)

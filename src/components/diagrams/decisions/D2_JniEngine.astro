@@ -1,0 +1,58 @@
+---
+/** ADR 0033: the Java agent asks the Rust engine over JNI; the engine verifies policy.bin, evaluates with lexcipher-format and sends audit events. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 390" xml:space="preserve" role="img" aria-label="Inside the JVM, an application call such as Cipher.getInstance DES reaches the agent's Hooks, which call check over JNI into liblexcipher_jni.so. The native library loads the root-owned policy.bin, verifies its ECDSA P-384 signature, evaluates with lexcipher-format and returns allow, audit or deny. Non-allow answers send an event to the audit socket.">
+    <defs>
+      <filter id="d2j-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2j-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2j-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2j-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2j-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2j-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2j-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2j-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2j-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2j-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <text x="20" y="30" class="d2j-lbl">THE JVM</text>
+    <text x="530" y="30" class="d2j-lbl">NATIVE (RUST)</text>
+    <text x="900" y="30" class="d2j-lbl">ON THE HOST</text>
+    <g filter="url(#d2j-rough)">
+      <rect class="d2j-box" x="20" y="50" width="420" height="280" rx="12"></rect>
+      <rect class="d2j-box" x="40" y="110" width="380" height="54" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2j-box" x="40" y="210" width="380" height="54" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="d2j-ln" d="M230 164 L230 206" marker-end="url(#d2j-ah)"></path>
+      <rect class="d2j-box" x="530" y="50" width="330" height="280" rx="12" style="fill:#DBEAFE"></rect>
+      <path class="d2j-ln" d="M420 224 L528 224" marker-end="url(#d2j-ah)"></path>
+      <path class="d2j-ln" d="M528 250 L422 250" marker-end="url(#d2j-ah)"></path>
+      <rect class="d2j-box" x="900" y="60" width="180" height="76" rx="10" style="fill:#FFEDD5"></rect>
+      <circle cx="1060" cy="124" r="16" fill="#B3261E" stroke="#151515" stroke-width="2.2"></circle>
+      <path class="d2j-ln" d="M898 100 C878 100 878 120 862 124" marker-end="url(#d2j-ah)"></path>
+      <rect x="900" y="232" width="180" height="80" rx="10" fill="#FEF3C7" stroke="#B45309" stroke-width="2.4"></rect>
+      <path class="d2j-ln" d="M860 230 C880 230 880 266 898 268" style="stroke:#B45309" marker-end="url(#d2j-aha)"></path>
+    </g>
+    <text x="40" y="84" class="d2j-t" font-weight="700">lexcipher-agent.jar</text>
+    <text x="230" y="143" class="d2j-ts" text-anchor="middle">Cipher.getInstance("DES")</text>
+    <text x="230" y="243" class="d2j-ts" text-anchor="middle">Hooks → check(op, alg, a, b, detail)</text>
+    <text x="40" y="300" class="d2j-lbl">Java 8+ : JNI, no FFM</text>
+    <text x="448" y="214" class="d2j-lbl">check()</text>
+    <text x="448" y="272" class="d2j-lbl">answer</text>
+    <text x="695" y="84" class="d2j-t" text-anchor="middle" font-weight="700">liblexcipher_jni.so</text>
+    <text x="548" y="124" class="d2j-ts">loader    root-owned, O_NOFOLLOW</text>
+    <text x="548" y="150" class="d2j-ts">p384      verify the signature</text>
+    <text x="548" y="176" class="d2j-ts">format    evaluate (pinned tag)</text>
+    <text x="548" y="202" class="d2j-ts">audit     dedup + rate limit</text>
+    <text x="548" y="300" class="d2j-lbl">catch_unwind on every export</text>
+    <text x="990" y="94" class="d2j-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="975" y="118" class="d2j-ts" text-anchor="middle">ECDSA P-384</text>
+    <text x="1060" y="129" class="d2j-t" text-anchor="middle" style="fill:#fff;font-size:13px">✓</text>
+    <text x="990" y="264" class="d2j-t" text-anchor="middle" font-weight="700" style="fill:#B45309">audit.sock</text>
+    <text x="990" y="288" class="d2j-ts" text-anchor="middle">/run/lexcipher/</text>
+    <text x="20" y="372" class="d2j-ts" style="fill:#B3261E">no valid policy or no native library → every application crypto call is denied</text>
+  </svg>
+  <figcaption>One evaluator for OpenSSL and Java: the same Rust code decides in both.</figcaption>
+</figure>

@@ -1,0 +1,69 @@
+---
+title: '0022: null is the fail-closed guard; lexcipher exports encoders, decoders and store'
+description: 'Why the guard provider changed from base to null, and how PEM and key files keep working.'
+sidebar:
+  order: 22
+  label: '0022 · The null guard'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Amends ADR 0009 (fail-closed semantics)
+
+## Context
+
+Fail-closed depends on one detail of libcrypto. If **no** provider is active, libcrypto loads
+the `default` provider on its own, so every algorithm would be available. lexcipher therefore
+activates a second, harmless provider next to itself. If lexcipher refuses to start (no valid
+policy), that guard is still active, `default` is never loaded, and every fetch fails.
+
+The first guard was OpenSSL's `base` provider, because it also brings the encoders and
+decoders that read and write PEM and DER. On OpenSSL **3.6**, `base` also started to export
+**MD5 and SHA-1** (on 3.5 it only exported a seed source). With `base` active next to
+lexcipher, `openssl dgst -md5` succeeded although the policy denied MD5.
+
+## Decision
+
+- **`default` backend:** the parent context activates lexcipher plus OpenSSL's built-in
+  **`null`** provider. `null` exports nothing; it is a pure guard. lexcipher itself exports
+  ENCODER, DECODER and STORE from its inner `default` backend. This is valid because lexcipher
+  shares the backend's provider context (ADR 0016).
+- **`fips` backend:** `fips.so` has no encoders, so the parent still activates `base` for now.
+  That is safe on OpenSSL 3.5, the tier-1 target. It is not safe on 3.6 and later; that gap
+  is closed in [0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/).
+- `lexcipherctl` generates the guard section, and `lexcipherctl apply` refuses a config
+  without a guard.
+
+The generated section today:
+
+```ini
+# Fail-closed guard: any active provider stops libcrypto from auto-loading
+# `default` if lexcipher refuses to initialise.
+[lexcipher_guard_sect]
+identity = null
+activate = 1
+```
+
+## Consequences
+
+- On EL10 (3.5) and Wolfi (3.6, 4.0) the core suite passes, including PEM decoding and
+  TLS 1.3.
+- The policy now also decides which encoders and decoders exist. For now they are allowed as
+  a class: they only (de)serialise, and every primitive they need is fetched through policed
+  classes ([0024](/docs/decisions/0024-full-openssl-coverage-registry-v2/)).
+
+<Aside type="caution" title="Why not just deny MD5 somewhere else?">
+lexcipher can only police what lexcipher exports. It has no control over another provider's
+tables, so any other active provider that offers an algorithm is a way around the policy.
+</Aside>
+
+## Alternatives considered
+
+- **Keep `base` and deny MD5 elsewhere**: impossible, see above.
+- **No guard**: if lexcipher failed to load, libcrypto would quietly load `default`. That is
+  fail-open.
+
+## Related
+
+- [0021: the test matrix that found this](/docs/decisions/0021-test-matrix-wolfi-containers/)
+- [0027: lexcipher-inner, fips=yes and pkcs11](/docs/decisions/0027-inner-police-fips-props-pkcs11/)

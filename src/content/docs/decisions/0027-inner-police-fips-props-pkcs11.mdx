@@ -1,0 +1,114 @@
+---
+title: '0027: lexcipher-inner, fips=yes default properties, and blocking pkcs11 digests'
+description: 'Three ways a rule could be bypassed without touching lexcipher''s tables, and how each is closed.'
+sidebar:
+  order: 27
+  label: '0027 · Closing bypass routes'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import Bypass from '../../../components/diagrams/decisions/D2_Bypass.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Addendum 2026-12-03
+
+## Context
+
+A review of how a rule could be bypassed found three routes that never touch lexcipher's own
+tables:
+
+1. **The backend fetches for itself.** Inside lexcipher's inner library context, the backend
+   fetches primitives for its own use. Example: PBKDF2 for PBES2 inside the PKCS#8 key
+   encoder and decoder, with 2048 iterations. lexcipher never saw that fetch.
+2. **`base` next to the `fips` backend.** With the `fips` backend, the parent context still
+   activates `base`, because `fips.so` has no encoders
+   ([0022](/docs/decisions/0022-null-guard-and-encoder-export/)). From OpenSSL 3.6, `base` also
+   exports MD5 and SHA-1.
+3. **pkcs11-provider serves digests.** It exports the digests the token implements (SHA-1,
+   SHA-2 …). A digest lexcipher denies would then be fetched from the token instead.
+
+<Bypass />
+
+## Decision
+
+1. **`lexcipher-inner`** (`crates/lexcipher-provider/src/inner.rs`) is a built-in provider added
+   to the inner library context with `OSSL_PROVIDER_add_builtin`.
+   - It serves only the *wrapped* backend PBKDF2, with the same slot, side table and audit
+     events as the outer export. Its provider context is the backend's (ADR 0016).
+   - The inner context gets the default properties `?provider=lexcipher-inner`, so the
+     backend's own PBKDF2 fetches prefer it. Everything else still resolves to the backend.
+   - It is installed only after the policy signature has been verified.
+2. **`fips` backend config:** `default_properties = fips=yes,?provider=lexcipher`. Tested on
+   OpenSSL 3.6: `base`'s MD5 and SHA-1 don't match `fips=yes`; its encoders and decoders do.
+3. **pkcs11 sections:** every pkcs11 provider section `lexcipherctl` writes gets
+   `pkcs11-module-block-operations = digest`. Keys, signatures and TLS with HSM keys keep
+   working.
+
+## Consequences
+
+- With a profile that requires a high PBKDF2 iteration count, `openssl pkey -aes-256-cbc`
+  (2048 iterations), and reading a key encrypted that way, now fail with `IterationsTooLow`.
+  With `pbkdf2` in `audit` mode they succeed and log an event. To (re)encrypt a key:
+
+  ```console
+  $ openssl pkcs8 -topk8 -v2 aes-256-cbc -iter 600000 -in key.pem -out key.enc.pem
+  ```
+- What remains is documented: an explicit non-FIPS property query on OpenSSL 3.6 or newer with
+  the `fips` backend. Operations on keys *inside* an HSM (key size, hashing in the token) are
+  outside lexcipher by design and belong to the HSM's own policy. The pkcs11 test reports them
+  as known gaps.
+- New tests: a pkcs11 suite, and an AlmaLinux 10 container with `fips.so`, SoftHSM and
+  pkcs11-provider that runs the suite on both backends and every example profile.
+
+## Alternatives considered
+
+- **Route 1, check encoder parameters:** the encoder takes no iteration count; there is
+  nothing to check.
+- **Route 2, load `base` into the inner context under lexcipher:** unsafe. OpenSSL passes key
+  objects directly between an encoder or decoder and a key manager of the *same* provider, so
+  `base` code would read `fips.so` key structures. A separate provider identity for the codecs
+  would avoid that. It is deferred until a FIPS module for 3.6 or newer can be tested.
+- **Route 3, `default_properties = provider=lexcipher` (mandatory):** it would also hide
+  pkcs11's key manager, signatures and store, and break HSM keys.
+
+## Addendum: pkcs11 with software tokens that link OpenSSL
+
+While testing route 3, a digest served by pkcs11-provider failed with
+`Too many sessions open (1024)`. It reproduced **without lexcipher** (a config with only `null`
+and `pkcs11`). A debugger showed a re-entry loop:
+
+```text
+openssl dgst
+  → pkcs11-provider digest_init
+    → SoftHSM C_DigestInit
+      → SoftHSM hashes with EVP in the *global* library context
+        → pkcs11-provider digest_init → C_OpenSession → …  (until the session limit)
+```
+
+This is a known class of problem: a software token that uses OpenSSL without a private library
+context loops back into the provider. It only triggers when pkcs11 wins the digest fetch in the
+global context (`default_properties = ?provider=pkcs11`, or no other provider offers that
+digest). For lexcipher it matters because, when the policy *denies* a digest the token's own
+OpenSSL code needs, the fetch falls to pkcs11 and loops. The generated
+`pkcs11-module-block-operations = digest` line prevents it. Real HSMs don't link OpenSSL in the
+application's process.
+
+The loop was reported upstream as
+[pkcs11-provider#845](https://github.com/openssl-projects/pkcs11-provider/issues/845). It was closed as
+won't-fix: pkcs11-provider can't tell a call is a recursion, and the fix belongs in the
+software token, which should create its own library context.
+
+A check with **Kryoptic** 1.5 (EPEL, EL10) showed no loop with the same configs. SHA-256
+works, pkcs11 serves 11 digests, and HSM ECDSA P-384 signing works with the digest block in
+place. The tests keep SoftHSM for now, because the block line keeps it safe and the existing
+test already covers route 3 with it.
+
+<Aside title="So the digest block stays">
+Nothing changed upstream, so `pkcs11-module-block-operations = digest` stays mandatory in
+everything `lexcipherctl` generates.
+</Aside>
+
+## Related
+
+- [0022: the null guard](/docs/decisions/0022-null-guard-and-encoder-export/)
+- [0026: operation-time checks](/docs/decisions/0026-operation-checks-side-table/)
+- [0028: generators that write these sections](/docs/decisions/0028-phase1-apply-generators-auditd/)

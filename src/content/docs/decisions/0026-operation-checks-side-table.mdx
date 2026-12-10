@@ -1,0 +1,90 @@
+---
+title: '0026: Operation-time checks with a ctx side table'
+description: 'How key sizes, paddings, curves, PBKDF2 and HMAC rules are checked at the moment of use without re-implementing the backend.'
+sidebar:
+  order: 26
+  label: '0026 · Operation-time checks'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import SideTable from '../../../components/diagrams/decisions/D2_SideTable.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Relates to ADR 0005 (pass-through dispatch) and ADR 0016 (provider context aliasing)
+
+## Context
+
+Some rules can't be decided when an algorithm is fetched. They need facts that only exist at
+run time, spread over several calls:
+
+- RSA key size, padding and digest when signing and verifying;
+- EC curves;
+- PBKDF2 iterations, salt length and digest;
+- HMAC digest strength and key length;
+- RSA encryption padding.
+
+`init` receives the key. `set_ctx_params` can change the padding later. `sign` does the work.
+Wrapping every backend context in a struct of lexcipher's own would mean re-implementing about
+20 functions per operation.
+
+## Decision
+
+**The backend's context objects stay the backend's.** lexcipher replaces only these
+functions:
+
+- `newctx` (a trampoline per slot, since there is no context yet), `freectx` and `dupctx`;
+- the `*_init` functions, which record key facts through the backend key manager's
+  `get_params`;
+- the parameter setters that must be observed (KDF and MAC `set_ctx_params`, KDF `reset`);
+- the operation itself: `sign`, `verify`, `digest_sign[_final]`, `digest_verify[_final]`,
+  `verify_recover`, `sign/verify_message_final`, key exchange `derive`, KDF `derive`, MAC
+  `final`, and asymmetric `encrypt` / `decrypt`.
+
+Every other function keeps the backend's pointer.
+
+<SideTable />
+
+- **A side table** maps the context pointer to `{slot, provctx, key bits or curve, digest,
+  PBKDF2 and HMAC facts}`. It is created in `newctx`, copied in `dupctx` and removed in
+  `freectx`. **An operation on a context the table doesn't know fails closed.**
+- **The decision is made at the operation.** Padding and digest are read from the backend's
+  `get_ctx_params` at that moment, so a later `set_ctx_params` can't get around the rule.
+- **What is wrapped:** every `RSA` / `RSA-<md>` and `ECDSA` / `ECDSA-<md>` signature, `ECDH`,
+  `PBKDF2`, `HMAC`, the RSA asymmetric cipher, and, for algorithms in `audit` mode, the
+  `newctx` of any algorithm (event `audit_use`). EC, RSA and RSA-PSS key generation is checked
+  in the key manager; EC key generation checks `ec.keygen.curves`, including curves taken from
+  a template key.
+- **Entry points that take opaque keys** lexcipher can't inspect (`*_DERIVE_SKEY`,
+  `MAC_INIT_SKEY`, OpenSSL 3.5 and newer) are **removed** from the wrapped tables. Those paths
+  fail instead of bypassing the check.
+- **TLS:** `get_capabilities` filters the `TLS-GROUP` and `TLS-SIGALG` entries against
+  `tls.groups` and `tls.signature_algorithms` when `tls.mode` is `enforce`.
+
+```yaml
+crypto:
+  rsa:
+    sign:   { min_bits: 3072, paddings: [pss], mode: enforce }
+    verify: { min_bits: 2048, paddings: [pss, pkcs1], mode: audit }
+  pbkdf2: { min_iterations: 10000, min_salt_len: 16, digests: [SHA2-256, SHA2-384, SHA2-512] }
+```
+
+## Consequences
+
+- The cost is one mutex-protected hash lookup, on the wrapped functions only. Digests and
+  ciphers in `allow` mode are untouched.
+
+<Aside type="caution" title="Known limit">
+Primitives the backend uses *internally*, inside its own library context, are not seen by
+these wrappers. [0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/) closes the case
+that matters (PBKDF2 inside key encryption).
+</Aside>
+
+## Alternatives considered
+
+- **Wrap every backend context:** about 20 re-implemented functions per operation, each a
+  place to get the backend's behaviour wrong.
+- **Decide at `init`:** padding and digest can change after `init`.
+
+## Related
+
+- [0024: registry and resolution order](/docs/decisions/0024-full-openssl-coverage-registry-v2/)
+- [0027: lexcipher-inner](/docs/decisions/0027-inner-police-fips-props-pkcs11/)

@@ -1,0 +1,71 @@
+---
+title: '0031: Published as lexcipher under the lexcipher-sec organisation'
+description: 'The published names, one repository per component, and why public repositories stay general.'
+sidebar:
+  order: 31
+  label: '0031 · lexcipher and lexcipher-sec'
+---
+
+import { Badge, Aside, LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04
+
+## Context
+
+[0029](/docs/decisions/0029-rename-bawwab-and-ci-on-el10/) renamed the project to Bawwab. The
+project is now published as **lexcipher**, with one repository per component, under the GitHub
+organisation `lexcipher-sec`.
+
+## Decision
+
+1. **Names.**
+
+   | Bawwab name | Published name |
+   |---|---|
+   | `bawwab-provider`, `bawwab-format`, `bawwab-ossl-sys`, `bawwab-auditd` | `lexcipher-provider`, `lexcipher-format`, `lexcipher-ossl-sys`, `lexcipher-auditd` |
+   | `bawwabctl` | `lexcipherctl` |
+   | guard preload | `liblexcipher_guard.so` |
+   | environment and paths | `LEXCIPHER_*`, `/etc/lexcipher`, `/run/lexcipher/audit.sock` |
+
+   The `policy.bin` magic is now `LXCP`.
+
+2. **Repositories.**
+   - `lexcipher-sec/lexcipher-openssl`: the provider, the guard, `lexcipherctl`,
+     `lexcipher-auditd` and the format crate.
+   - `lexcipher-sec/lexcipher-java`: the Java component
+     ([0032](/docs/decisions/0032-lexcipher-java-separate-component/)).
+   - `lexcipher-sec/renovate-config`: the shared Renovate preset.
+   - New repositories are created **public**.
+3. **Public repositories stay general.** They name standards and algorithms, never a specific
+   regulator, country or customer profile.
+4. **Brand.** The owl mark on a dark rounded square. Each component adds a red badge with its
+   own glyph; for Java, a cup with a keyhole. No third-party trademarks, so no vendor's coffee
+   cup.
+
+<CardGrid>
+  <LinkCard title="lexcipher-openssl" description="OpenSSL 3 provider, guard, lexcipherctl, auditd" href="https://github.com/lexcipher-sec/lexcipher-openssl" />
+  <LinkCard title="lexcipher-java" description="Java agent and Rust decision engine" href="https://github.com/lexcipher-sec/lexcipher-java" />
+</CardGrid>
+
+## Consequences
+
+- Earlier decision records originally used the older names. On this site they are written with
+  the current names; [0029](/docs/decisions/0029-rename-bawwab-and-ci-on-el10/) keeps the
+  full mapping.
+- Planning material that isn't meant for the public stays out of the public repositories.
+
+<Aside title="Why one repository per component?">
+Each component releases on its own schedule and has its own CI and supply-chain checks. The
+signed `policy.bin` and the `lexcipher-format` crate, consumed by git tag, are what tie them
+together ([0033](/docs/decisions/0033-java-engine-rust-jni/)).
+</Aside>
+
+## Alternatives considered
+
+- **A single monorepo for every language:** rejected in
+  [0032](/docs/decisions/0032-lexcipher-java-separate-component/).
+
+## Related
+
+- [0029: the first rename](/docs/decisions/0029-rename-bawwab-and-ci-on-el10/)
+- [0037: repository governance](/docs/decisions/0037-java-repo-governance/)

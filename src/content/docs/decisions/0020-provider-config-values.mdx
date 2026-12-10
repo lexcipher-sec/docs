@@ -1,0 +1,60 @@
+---
+title: '0020: Provider config values never collide with section names'
+description: 'Why the backend is written as backend:fips or backend:default in the generated openssl.cnf.'
+sidebar:
+  order: 20
+  label: '0020 · Config values vs sections'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Amends ADR 0006 (backend selection)
+
+## Context
+
+The provider learns which backend to wrap from its own section in `openssl.cnf`. The first
+prototype wrote it the obvious way:
+
+```ini
+[lexcipher_sect]
+backend = default
+```
+
+OpenSSL refused to start with `provider_conf_params_internal: recursive section reference`.
+When a provider parameter's value equals the name of a section, OpenSSL treats it as a
+reference to that section and reads it as nested parameters. `default` is the name of the
+config file's global section, so the value pointed back into the file itself.
+
+## Decision
+
+Backend values carry a prefix that can never be a section name:
+
+```ini
+[lexcipher_sect]
+module = /usr/lib64/ossl-modules/lexcipher.so
+# Prefixed: a bare `default` would name the global [default] section.
+backend = backend:default      # or backend:fips
+```
+
+- `lexcipherctl` writes the prefixed form in every config it generates.
+- The provider rejects an unprefixed value with a clear error instead of guessing.
+- Any future provider parameter must use values that cannot collide with a section name, by
+  a prefix or otherwise.
+
+## Consequences
+
+- The YAML profile is unchanged. It still says `backend: fips` or `backend: default`. Only
+  the generated config differs.
+- Hand-written configs that say `backend = default` fail loudly at load time, so the mistake
+  can't go unnoticed.
+
+## Alternatives considered
+
+- **Document "don't name a section `default`"**: the global section is named `default` by
+  OpenSSL itself, so this can't be avoided by naming.
+- **Use a different key per backend** (`fips = 1`): more keys to validate, and the same
+  collision would come back with the next value.
+
+## Related
+
+- [0028: lexcipherctl gen, apply and rollback](/docs/decisions/0028-phase1-apply-generators-auditd/) generates these sections.
