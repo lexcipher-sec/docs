@@ -1,5 +1,13 @@
 ---
 /** Audit events: from every OpenSSL process to lexcipher-auditd, then to journald, a hash chain and metrics. */
+const code = [
+  { y: 316, dim: true, t: '# one line of --log: the event, wrapped in the chain' },
+  { y: 342, dim: false, t: '{"seq":41,"prev":"9c1e…a07b","event":{"v":1,"ts":1765360000,"pid":4242,"profile":"example-strict",' },
+  { y: 362, dim: false, t: ' "epoch":1,"op":"sign","alg":"RSA","decision":"enforce_deny","rule":"rsa.sign","violation":"KeyTooSmall",' },
+  { y: 382, dim: false, t: ' "observed":2048,"required":3072,"exe":"/usr/bin/openssl","recv_ms":…,"peer_pid":4242,"peer_uid":1000},' },
+  { y: 402, dim: false, t: ' "hash":"SHA-384( prev ‖ "\\n" ‖ this line without hash )"}' },
+  { y: 434, dim: true, t: '# lexcipher-auditd verify /var/log/lexcipher/audit.log  →  "hash chain OK (N records)"' },
+];
 ---
 
 <figure class="lx-figure">
@@ -57,12 +65,7 @@
     <text x="964" y="214" class="ad-t" text-anchor="middle">--metrics (.prom)</text>
     <text x="964" y="234" class="ad-lbl" text-anchor="middle">node_exporter textfile</text>
 
-    <text x="40" y="316" class="ad-code" style="fill:#94A3B8"># one line of --log: the event, wrapped in the chain</text>
-    <text x="40" y="342" class="ad-code">{"seq":41,"prev":"9c1e…a07b","event":{"v":1,"ts":1765360000,"pid":4242,"profile":"example-strict",</text>
-    <text x="40" y="362" class="ad-code"> "epoch":1,"op":"sign","alg":"RSA","decision":"enforce_deny","rule":"rsa.sign","violation":"KeyTooSmall",</text>
-    <text x="40" y="382" class="ad-code"> "observed":2048,"required":3072,"exe":"/usr/bin/openssl","recv_ms":…,"peer_pid":4242,"peer_uid":1000},</text>
-    <text x="40" y="402" class="ad-code"> "hash":"SHA-384( prev ‖ "\n" ‖ this line without hash )"}</text>
-    <text x="40" y="434" class="ad-code" style="fill:#94A3B8"># lexcipher-auditd verify /var/log/lexcipher/audit.log  →  "hash chain OK (N records)"</text>
+    {code.map((c) => <text x="40" y={c.y} class="ad-code" style={c.dim ? 'fill:#94A3B8' : undefined}>{c.t}</text>)}
   </svg>
   <figcaption>Crypto never waits for telemetry: if nobody listens, an event is dropped and counted, and the operation goes on. The collector never talks back to the processes.</figcaption>
 </figure>
