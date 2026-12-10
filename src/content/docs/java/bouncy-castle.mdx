@@ -1,0 +1,94 @@
+---
+title: Bouncy Castle
+description: 'How the agent governs Bouncy Castle: its JCA provider, its lightweight API, shaded copies, and why configuration alone is not enough.'
+sidebar:
+  order: 9
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Many applications bring Bouncy Castle, often shaded into their own package. The agent hooks the
+place where Bouncy Castle checks its own constraints, plus the lightweight classes themselves, in
+every copy it sees load. `new MD5Digest()` is decided exactly like `MessageDigest.getInstance("MD5")`.
+</DeebSays>
+
+## Why configuration is not enough
+
+- **`java.security` alone does not see Bouncy Castle's lightweight API** (`new MD5Digest()`,
+  `new RSAKeyPairGenerator()`). It has no key-size, HMAC or PBKDF2 rules outside TLS and certificate
+  paths, and an application can override it with a system property.
+- **Bouncy Castle has no allow / deny configuration file.** Its `org.bouncycastle.*` properties are
+  hardening limits (maximum RSA size, strict PKCS#1, short GCM tags), not a policy.
+- **Bouncy Castle does have a policy hook: `CryptoServicesConstraints`.** About 140 lightweight
+  classes call `CryptoServicesRegistrar.checkConstraints(...)` themselves, and the `BC` JCA provider
+  is built on those classes. But a custom constraint can only be installed from code, and
+  application code can replace it (`setServicesConstraints(null)`).
+
+So the agent does not install a constraint. It **hooks `checkConstraints` itself**: whatever
+constraint the application sets, or removes, every report still reaches the policy.
+
+## What is hooked
+
+| Hook | Where | What it sees |
+|---|---|---|
+| `bcConstraints` | `*.crypto.CryptoServicesRegistrar.checkConstraints` | Every service Bouncy Castle reports: name, purpose (`ENCRYPTION`, `SIGNING`, `KEYGEN`, `AGREEMENT`, …), bits of security and the key parameters when given. |
+| `bcPrimitive` | digests in `*.crypto.digests.*` (constructors); ciphers in `*.crypto.engines.*` and MACs in `*.crypto.macs.*` (`init`) | Direct use of a primitive, including those that never call `checkConstraints`. |
+| `bcHmac` | `*.crypto.macs.HMac.init` | The HMAC key length. `HMac` reports only its digest. |
+| `bcPbe` | `PKCS5S2ParametersGenerator` (via `*.crypto.PBEParametersGenerator.init`) | PBKDF2 iterations, salt length and PRF. The generator reports only its digest. |
+| `bcKeyPair`, `bcUpgrade` | `*.crypto.generators.RSAKeyPairGenerator`, `ECKeyPairGenerator` | The key really generated, and [RSA upgrade](/docs/java/keys/#rsa-upgrade). |
+| guard | `*.crypto.modes.ChaCha20Poly1305` | Marks its inner Poly1305 as part of the AEAD, so it is not decided as a standalone MAC. |
+
+Classes are matched by the **end of their names** and by what they extend
+(`*.crypto.Digest`, `BlockCipher`, `StreamCipher`, `AEADCipher`, `AEADBlockCipher`, `*.crypto.Mac`),
+never by package. `org.bouncycastle.crypto.digests.MD5Digest` and
+`com.example.shaded.org.bouncycastle.crypto.digests.MD5Digest` are the same to the agent. Each copy
+of Bouncy Castle, in any class loader, gets the same hooks.
+
+<Aside type="note">
+`Hooks` lives on the boot class path, and on Java 9+ every boot module is made to read it, so
+code woven into any class loader's copy of Bouncy Castle reaches the same decisions.
+</Aside>
+
+## A refusal
+
+A refusal is Bouncy Castle's own `CryptoServiceConstraintsException`, created from the same copy of
+Bouncy Castle that made the call, so code that already handles it keeps working. If that class
+cannot be found, `SecurityException` is used. The message starts with `lexcipher:` like every
+other refusal.
+
+Two situations are handled specially:
+
+- **Static initialisers.** Bouncy Castle builds lookup tables of algorithms in static
+  initialisers. A refusal there would break the class for good, so it is tolerated; the real use is
+  checked when it happens.
+- **Provider registration.** The `BC` provider registers its algorithms with a constraint check and
+  skips the refused ones. Those checks are decided without sending audit events.
+
+## Without a policy
+
+Every Bouncy Castle service is refused when there is no valid policy, its DRBGs included. The
+JDK's own `SecureRandom` keeps working, so the JVM is not broken.
+
+## Versions
+
+`CryptoServicesConstraints`, and so `checkConstraints`, exists from bcprov **1.72**. The class
+family hooks (`bcPrimitive`, `bcHmac`, `bcPbe`, `bcKeyPair`) do not depend on it. The coverage
+proof uses Bouncy Castle **1.87**: 162 primitives and 178 constraint reports, each mapped to the
+registry or listed with a reason (see [Coverage proof](/docs/java/coverage/)).
+
+## What was measured
+
+Some of the Bouncy Castle cases in the agent's test suite (`tests/java/Suite.java`), which runs on every JDK from 8 to 26:
+
+| Route | Result |
+|---|---|
+| `new MD5Digest()` | refused under the strict policy |
+| `DESEngine.init` | refused under the strict policy |
+| JCA with provider `BC` (`MessageDigest`, `Cipher`, `KeyPairGenerator`) | decided by the policy |
+| `HMac(SHA256)` with a 4-byte key | decided by the `hmac` rule (audited in the test policy) |
+| `PKCS5S2ParametersGenerator` with 1 iteration | refused under the strict policy |
+| Primitives that never report to `checkConstraints` | decided through the class family hooks |
+| `setServicesConstraints(null)` by the application, then `new MD5Digest()` | still refused: the hook does not depend on the constraint |
+| RSA key generation below the minimum | raised to the minimum (upgrade on) or refused (upgrade off) |

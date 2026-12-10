@@ -1,0 +1,90 @@
+---
+title: Name mapping
+description: 'How a Java or Bouncy Castle algorithm name is split into registry entries, and the three rules that keep the mapping safe.'
+sidebar:
+  order: 6
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import NameParts from '../../../components/diagrams/java/NameParts.astro';
+
+<DeebSays title="In short">
+The policy speaks OpenSSL's algorithm registry: `SHA2-256`, `AES-256-GCM`, `RSA-SHA2-256`. Java
+says `SHA-256`, `AES/GCM/NoPadding` and `SHA256withRSA`. The engine splits each Java name into the
+algorithms inside it, decides every part, and the strictest part wins.
+</DeebSays>
+
+## By parts
+
+<NameParts />
+
+| Java or Bouncy Castle name | Parts the policy decides on |
+|---|---|
+| `SHA-256` | digest `SHA2-256` |
+| `DESede/CBC/PKCS5Padding` with a 168-bit key | cipher `DES-EDE3-CBC` |
+| `AES/GCM/NoPadding` with a 256-bit key | cipher `AES-256-GCM` |
+| `AESWrap_256`, `AESRFC5649WRAP` | cipher `AES-256-WRAP`, `AES-*-WRAP-PAD` |
+| `SHA256withRSA` | digest `SHA2-256` + signature `RSA-SHA2-256` |
+| `MD5withRSA` | digest `MD5` + signature `RSA` (the registry has no combined name; OpenSSL itself signs with `RSA` over an `MD5` digest) |
+| `SHA256withECDSAinP1363Format` | digest `SHA2-256` + signature `ECDSA-SHA2-256` |
+| `PBEWithHmacSHA256AndAES_256` | digest `SHA2-256` + cipher `AES-256-CBC` + KDF `PBKDF2` |
+| `PBEWithSHAAnd3-KeyTripleDES-CBC` (BC) | digest `SHA1` + cipher `DES-EDE3-CBC` + KDF `PKCS12KDF` |
+| `HmacSHA512` | MAC `HMAC` + digest `SHA2-512` (and the key length rule at `init`) |
+| `AES-GMAC`, `AESCMAC`, `POLY1305-AES` | MAC `GMAC` / `CMAC` / `POLY1305` + the cipher underneath |
+| `ECDHwithSHA256KDF` (BC) | key exchange `ECDH` + digest `SHA2-256` + KDF `X963KDF` |
+| `ECIESwithSHA256andAES-CBC` | `ECDH` + `SHA2-256` + `X963KDF` + `AES-*-CBC` |
+| `MLDSA65-ECDSA-P256-SHA512` | `ML-DSA-65` + `ECDSA` + curve `P-256` + `SHA2-512` |
+| `X-WING` | `ML-KEM-768` + `X25519` + `SHA3-256` |
+| `ML-DSA` (the key chooses the parameter set) | the most permissive of `ML-DSA-44/65/87` here; the key's own set is checked when the key is generated or used |
+| `1.2.840.113549.1.1.11`, `OID.…` | resolved through the registry's OIDs, or to the provider's named service with the same implementation class |
+
+The mapping lives in `native/src/decide.rs` in lexcipher-java.
+
+## Three rules
+
+<Aside type="tip" title="1. Every part can deny">
+A name is allowed only if **all** its parts are allowed. When several parts are not plainly
+allowed, every one is named in the exception and sent as an audit event, denied parts first, so
+fixing an application does not take one round-trip per part. Single-entry hybrids that the
+registry has (`X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`) are decided by that
+entry directly; composite names that have no single entry are decided by their parts.
+</Aside>
+
+<Aside type="tip" title="2. Unknown parts never pass silently">
+A part the registry cannot name (Twofish, GOST, Skein, …) resolves through the class default and
+then `default_action`, exactly as the OpenSSL provider treats an algorithm it has never seen. A
+deny-by-default policy blocks it. `DSTU7624-512GMAC` is *not* decided by `GMAC` alone.
+</Aside>
+
+<Aside type="tip" title="3. Unknown parameter: the most permissive candidate, then the real value">
+When a name leaves a parameter open (`AES` without a key size, `ML-KEM` without a parameter set),
+the most permissive matching registry entry decides at that point. The concrete value is checked
+when it is known: at `init`, or when the key is generated. This avoids false refusals without
+leaving a gap.
+</Aside>
+
+## Aliases, OIDs and case
+
+Before a name reaches the engine, the agent canonicalises it (`Names.java`). An alias, an OID or
+a name in another case becomes the provider's own service name. A service registered under an OID
+becomes its named sibling with the same implementation class, or else a name derived from that
+class (`Camellia$CBC128` → `CAMELLIA_128/CBC`). For `Cipher`, the transformation keeps its mode
+and padding.
+
+The inventory tools (`tools/inventory/resolve.py`) canonicalise the same way. That matters: the
+[coverage proof](/docs/java/coverage/) runs every JDK and Bouncy Castle name through the engine,
+and it only proves something if the agent asks the same names.
+
+## Names the registry does not have
+
+`tests/inventory/unmapped.txt` lists the algorithm families that the JDK or Bouncy Castle expose
+and the OpenSSL registry does not: national standards (GOST, DSTU, SM4, SM9, LEA), ciphers such
+as Twofish, Serpent and Threefish, digests such as Skein, post-quantum schemes such as Falcon, and
+others, each with its reason. A policy cannot name them, so they follow the class default and
+`default_action`. Nothing in that file is allowed silently.
+
+<Aside type="note">
+The registry is append-only: an index never changes meaning, so an old `policy.bin` keeps working
+with a newer engine. See [Policy](/docs/policy/).
+</Aside>

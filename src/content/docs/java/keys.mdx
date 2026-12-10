@@ -1,0 +1,137 @@
+---
+title: Keys and randomness
+description: 'How RSA, EC, symmetric, HMAC, PBKDF2 and DH keys are checked, RSA upgrade, SecureRandom, and certificate chains.'
+sidebar:
+  order: 7
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+A name says *which* algorithm; the key says *how strong*. Keys are checked where their facts are
+known: when a key pair is generated, and when a key is used to sign, encrypt, MAC or agree. Small
+RSA requests can be raised to the policy minimum instead of failing.
+</DeebSays>
+
+## When each key is checked
+
+| Key | When the facts are known | Policy rule |
+|---|---|---|
+| RSA | `KeyPairGenerator.generateKeyPair`, `Signature.init*` (and `update` / `sign` / `verify` for `RSASSA-PSS` parameters), `Cipher.init` | `rsa.keygen` / `sign` / `verify` / `asym_cipher`: bits, exponent, padding, digest |
+| EC | the key's curve, identified by OID, by group order (`n:<hex>`) or by name | `ec.*`: the curve is allowed for this operation; `ec.sign` / `ec.verify` can also limit the digest |
+| Symmetric | `Cipher.init` key length | the cipher entry for that size (`AES-128-*` vs `AES-256-*`, `DES-EDE` vs `DES-EDE3`) |
+| HMAC | `Mac.init` key length | `hmac`: digest size, key length |
+| PBKDF2 | `SecretKeyFactory.generateSecret(PBEKeySpec)` and `Cipher.init` (`PBEParameterSpec` / `AlgorithmParameters`) | `pbkdf2`: iterations, salt length, PRF |
+| DH (finite field) | `KeyPairGenerator.generateKeyPair`, `KeyAgreement.init` | `dh.keygen` / `dh.keyexch`: prime size, `min_bits` and `max_bits` |
+
+Each rule has its own mode: `off`, `audit` (report the violation, allow) or `enforce` (deny).
+Rule boundaries hold exactly: in the test suite, 10000 iterations and a 16-byte salt pass, and
+9999 or 15 do not, under a policy that requires those minimums.
+
+### Sizes are checked on the generated key
+
+Sizes are checked on the key pair that was **really generated**, not only on `initialize`.
+Bouncy Castle's JCA generators run a default RSA-2048 initialisation in their constructor, before
+the application's own `initialize(3072)`, and some code never calls `initialize` at all.
+
+`KeyPairGenerator.getInstance("RSA").generateKeyPair()` without `initialize` uses the provider's
+default size, and the check applies to it like to any other key. For the JDK's providers,
+[Layer 1](/docs/java/layer1/) sets `jdk.security.defaultKeySize` to the policy minimum, so the
+default key is already compliant.
+
+## RSA upgrade
+
+When an application asks for an RSA key below the enforced minimum, for example `initialize(2048)`
+under a 3072-bit minimum, the agent **raises the request to the minimum** instead of failing. Old
+code then produces compliant keys without being changed.
+
+- It works for the JCA (`initialize(int, …)` and `RSAKeyGenParameterSpec`) and for Bouncy Castle
+  (`RSAKeyPairGenerator.init`), including Bouncy Castle's constructor default.
+- It applies only when the `rsa.keygen` rule is **enforced**. With the rule in `audit` mode,
+  nothing is raised and the generated key is reported.
+- `-Dlexcipher.rsa.upgrade=false` turns it off: the request is then denied when the key is
+  generated.
+- With `-Dlexcipher.log=true`, each upgrade is printed:
+  `[lexcipher] upgrade: JCA RSA-2048 requested, generating RSA-3072`.
+
+## SecureRandom
+
+Every `SecureRandom` service an application creates (`SecureRandom.getInstance(...)`,
+`new SecureRandom()`, `Provider.Service.newInstance`) is decided by the policy's `rand` table:
+
+| Java name | Registry entry |
+|---|---|
+| `DRBG` | the mechanism `securerandom.drbg.config` selects: `HASH-DRBG` when unset, or `HMAC-DRBG` / `CTR-DRBG` |
+| `NativePRNG*`, `Windows-PRNG` | `SEED-SRC` (the operating system's source) |
+| Bouncy Castle `DEFAULT`, `NONCEANDIV` | `HASH-DRBG` |
+| anything else (`SHA1PRNG`, `PKCS11`, …) | the class default |
+
+<Aside type="caution" title="Reported, not refused, by default">
+Common libraries ask for `SHA1PRNG` by name (Tomcat session ids, for one), and refusing
+randomness breaks them in ways that are hard to see. So by default a refusal is only reported
+(rule `table; refused with -Dlexcipher.securerandom=enforce`). Read the audit events, then start
+the JVM with `-Dlexcipher.securerandom=enforce` to refuse.
+</Aside>
+
+- The JDK's own randomness (TLS, key generation inside providers) is always exempt.
+- Without a valid policy, the JDK's `SecureRandom` is never refused, so the JVM keeps its own TLS
+  and key generation. Bouncy Castle's DRBGs are refused like every other Bouncy Castle service.
+- When the policy denies Hash_DRBG but allows another DRBG, Layer 1 sets
+  `securerandom.drbg.config` to an allowed mechanism, unless it is already set.
+- An allowed `DRBG` is remembered with the mechanism it was decided for, and decided again if
+  `securerandom.drbg.config` changes.
+
+Under a strict test policy, `new SecureRandom()`, `NativePRNG*`, `getInstanceStrong()`, `DRBG` and
+Bouncy Castle's `DEFAULT` are allowed; `SHA1PRNG` is reported, and refused with
+`-Dlexcipher.securerandom=enforce`.
+
+## Finite-field DH
+
+`KeyPairGenerator("DH")` and `KeyAgreement("DH")` check the size of the prime against the policy's
+`dh.keygen` and `dh.keyexch` rules, on every provider. A prime below `min_bits` is refused as
+`KeyTooSmall`, above `max_bits` as `KeyTooLarge`. The audit event is `java-dh`.
+
+DH inside TLS 1.2 (DHE suites) is done by JSSE itself, so the hooks treat it as JDK-internal.
+[Layer 1](/docs/java/layer1/#finite-field-dh-in-tls) covers it instead.
+
+<Aside type="note">
+The DH rules need policy format v4, written by lexcipher-openssl 0.4.0. They are in the
+unreleased part of the lexcipher-java changelog; `0.1.0-alpha.5` reads format v3.
+</Aside>
+
+## Certificate chains
+
+The `x509.chain_signature` rule limits the digests used to **sign the certificates** of a
+validated chain. Handshake signatures are a different rule (`tls.signature_algorithms`).
+
+- Every certificate of the path is checked, the leaf included. The trust anchor never is: a PKIX
+  path does not contain it, it is trusted by configuration.
+- Signatures without a separate digest (Ed25519, Ed448, ML-DSA, SLH-DSA) are exempt; the signature
+  tables govern them.
+- An unknown digest, or an RSA or ECDSA signature without one, fails closed.
+- `RSASSA-PSS`: the digest comes from the parameters (SHA-1 when absent).
+
+Two layers enforce it:
+
+1. **Layer 1** (`enforce` only): each digest outside the allowed set becomes a
+   `jdk.certpath.disabledAlgorithms` entry scoped to TLS certificate paths, such as
+   `SHA256 usage TLSServer TLSClient`. This also covers the `SunX509` trust manager, which never
+   calls `CertPathValidator`.
+2. **Hooks** on `CertPathValidator.validate` and `CertPathBuilder.build`: after a successful
+   validation, each certificate is decided (`java-x509` events). This covers `audit` mode and every
+   validation outside TLS: application code, code signing, other libraries.
+
+In TLS under `enforce`, Layer 1 usually refuses the chain first, inside PKIX validation, so the
+refusal is the JDK's own:
+
+```text
+Usage constraint TLSServer check failed: SHA256 used with certificate: …
+```
+
+and no `java-x509` event is sent for it. Under `audit`, and outside TLS, the hook decides and the
+events are sent.
+
+Not covered, as in OpenSSL with `SSL_VERIFY_NONE`: a trust manager that does not validate at all
+("trust all"), and code that catches the refusal and carries on. Both are the application's choice
+to skip validation.

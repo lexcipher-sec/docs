@@ -1,0 +1,101 @@
+---
+title: Options and commands
+description: 'Every system property, agent argument and lexcipher-java command, with defaults.'
+sidebar:
+  order: 2
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Most deployments need no option at all. The agent reads `/etc/lexcipher/policy.bin` and finds the
+library in `/usr/lib64/lexcipher/` or `/usr/lib/lexcipher/`. The options exist for containers,
+for debugging and for the two behaviours you may want to change: RSA upgrade and `SecureRandom`
+enforcement.
+</DeebSays>
+
+## System properties
+
+| Property | Default | What it does |
+|---|---|---|
+| `lexcipher.policy` | `/etc/lexcipher/policy.bin` | Another policy file. It must be a file **below `/etc/lexcipher/`**: other paths, and paths with `.` or `..` parts, are refused, and the agent fails closed. |
+| `lexcipher.native` | `/usr/lib64/lexcipher/liblexcipher_jni.so`, then `/usr/lib/lexcipher/liblexcipher_jni.so` | Where `liblexcipher_jni.so` is. Use it in containers built from the tarball. |
+| `lexcipher.rsa.upgrade` | on | When an application asks for an RSA key below the enforced minimum, raise the request to the minimum instead of failing. `false` turns it off, and the request is denied. See [Keys and randomness](/docs/java/keys/#rsa-upgrade). |
+| `lexcipher.securerandom` | `audit` | `enforce` refuses `SecureRandom` algorithms the policy's `rand` table denies. By default those refusals are only reported. Any other value is treated as `enforce`, with a warning on stderr. |
+| `lexcipher.log` | off | `true` prints every audit and deny decision to stderr (`[lexcipher] deny: …`), and the agent's install time (`[lexcipher] agent installed in 31 ms`). |
+| `lexcipher.debug` | off | `true` prints classes the weaver could not change that are not JDK classes (`[lexcipher] could not hook …`). JDK classes are always reported, because they fail the agent closed. |
+
+## Agent arguments
+
+The same options can follow the agent path, separated by commas. Each `key=value` becomes the
+system property `lexcipher.key`:
+
+```sh
+java -javaagent:/usr/share/lexcipher/lexcipher-agent.jar=log=true,rsa.upgrade=false -jar app.jar
+```
+
+A `-D` flag on the command line wins over an agent argument with the same name: the argument is
+only applied when the property is not already set.
+
+<Aside type="note">
+`lexcipher.native` must be known before the library loads, so give it as `-Dlexcipher.native=…`
+or as an agent argument. Both are read before the library is loaded.
+</Aside>
+
+## The `lexcipher-java` command
+
+The packages install `/usr/bin/lexcipher-java`, which runs
+`java -jar /usr/share/lexcipher/lexcipher-agent.jar "$@"`. It uses the same library and the same
+policy as the agent, so it answers exactly what the agent would.
+
+| Command | What it prints |
+|---|---|
+| `status` | Agent version, Java version, the library and policy state, and the Layer 1 settings derived from the policy. |
+| `check <JcaType> <name>` | The decision for one JCA name, for example `check Cipher DESede/CBC/PKCS5Padding`. `JcaType` is one of `MessageDigest`, `Cipher`, `Signature`, `Mac`, `KeyPairGenerator`, `KeyAgreement`, `KeyGenerator`, `SecretKeyFactory`, `KEM`, `KDF`, `SecureRandom`. |
+| `check rsa <bits> <PURPOSE>` | An RSA key of that size. `PURPOSE` is `KEYGEN`, `SIGNING`, `VERIFYING`, `ENCRYPTION` or `DECRYPTION` (default `KEYGEN`). |
+| `check ec <curve> <PURPOSE>` | An EC curve. `PURPOSE` is `KEYGEN`, `SIGNING`, `VERIFYING` or `AGREEMENT`; a digest can be added, as in `SIGNING;md=SHA256`. |
+| `check x509 <sigalg> [digest]` | A certificate signature in a chain, for example `SHA256withECDSA`, `RSASSA-PSS SHA-384` or `Ed25519`. |
+| `check tls <protocol>` | A TLS protocol version, for example `TLSv1.1`. |
+| `check pbkdf2 <prf> <iterations> <salt bytes>` | A PBKDF2 derivation. |
+| `check hmac <alg> <key bytes>` | An HMAC key length. |
+| `gen` | Layer 1 as a `java.security` file plus `-D` flags, for JVMs that cannot run the agent. |
+| `version` | The agent version. |
+
+The output is `allow`, `audit: <message>` or `deny: <message>`:
+
+```text
+$ lexcipher-java check Cipher DESede/CBC/PKCS5Padding
+deny: DESede/CBC/PKCS5Padding denied by policy (table)
+```
+
+Exit status:
+
+| Code | Meaning |
+|---|---|
+| `0` | allowed or audited (`check`), or success |
+| `1` | denied, no valid policy, or the library did not load |
+| `2` | usage error (unknown command or type) |
+
+### `gen`: Layer 1 without the agent
+
+Some JVMs cannot run an agent. For those, `gen` prints the settings the agent would apply at
+start-up ([Layer 1](/docs/java/layer1/)):
+
+```sh
+lexcipher-java gen > /etc/lexcipher/lexcipher.security
+java -Djava.security.properties=/etc/lexcipher/lexcipher.security <the -D flags gen printed> -jar app.jar
+```
+
+This gives the JDK's own TLS and certificate path validation the policy's denials. There are no
+per-call decisions and no audit events. The values include the running JDK's own defaults, so
+generate the file once per JDK version.
+
+## Files and sockets
+
+| Path | Role |
+|---|---|
+| `/etc/lexcipher/policy.bin` | The signed policy. Must be root-owned, a regular file (not a symlink), and not writable by group or others. |
+| `/usr/share/lexcipher/lexcipher-agent.jar` | The agent. |
+| `/usr/lib/lexcipher/liblexcipher_jni.so` | The native engine (`/usr/lib64/lexcipher/` is also searched). |
+| `/run/lexcipher/audit.sock` | `lexcipher-auditd`. Without it, the agent still enforces the policy. |

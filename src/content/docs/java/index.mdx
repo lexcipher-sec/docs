@@ -1,9 +1,88 @@
 ---
 title: lexcipher-java
-description: 'The Java agent that enforces the same policy inside the JVM.'
+description: 'A Java agent that makes the JCA, JSSE and Bouncy Castle follow the same signed policy that lexcipher-openssl enforces for OpenSSL.'
 sidebar:
   order: 0
   label: Overview
 ---
 
-The Java agent that enforces the same policy inside the JVM.
+import { Aside, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import AgentPieces from '../../../components/diagrams/java/AgentPieces.astro';
+
+<DeebSays title="In short">
+Add one flag, `-javaagent:/usr/share/lexcipher/lexcipher-agent.jar`, and every algorithm a Java
+application picks and every key it uses is checked against `/etc/lexcipher/policy.bin`. That is the
+same signed file the OpenSSL provider reads. Nothing is recompiled, and no crypto code is replaced.
+</DeebSays>
+
+lexcipher-java is **not a crypto library**. Applications keep using the JCA providers and Bouncy
+Castle they already use. A Java agent (Java 8 and later) watches the points where an algorithm is
+*chosen* and where it is *keyed*. At each one it asks a small native library whether the signed
+policy allows it.
+
+<AgentPieces />
+
+## Three answers
+
+| Answer | What the application sees |
+|---|---|
+| **allow** | The call proceeds. Nothing is logged. |
+| **audit** | The call proceeds, and an audit event goes to `lexcipher-auditd`. |
+| **deny** | An audit event is sent and the call fails with the exception the API already declares (`NoSuchAlgorithmException`, `InvalidKeyException`, …). The message starts with `lexcipher:` and names the rule, for example `lexcipher: DESede/CBC/PKCS5Padding denied by policy (table)`. |
+
+When several checks apply to one call, the strictest wins: deny over audit over allow.
+
+## Why it is built this way
+
+- **One policy for OpenSSL and Java.** The native library uses `lexcipher-format`: the policy
+  format, the algorithm registry and the rule evaluation of lexcipher-openssl. One `policy.bin`
+  gives the same answer to the same algorithm in a C program and in a JVM.
+- **Fail closed.** Without a valid signed policy, application cryptography is refused. The JVM
+  still starts, and its own TLS and randomness keep working.
+- **Audit first.** Every rule can run in `audit` mode, so a rollout can see what an application
+  really uses before anything is blocked.
+- **No new crypto to trust.** A bug in lexcipher can block a call. It can never weaken one.
+
+## What it covers
+
+- **Every JCA engine:** `MessageDigest`, `Cipher`, `Signature`, `Mac`, `KeyAgreement`,
+  `KeyPairGenerator`, `KeyGenerator`, `SecretKeyFactory`, `KEM`, `KDF` and `SecureRandom`, on any
+  provider. This includes services created through `Provider.Service.newInstance` and SPI classes
+  built directly.
+- **Keys:** RSA modulus and exponent, EC curves, symmetric key sizes, HMAC key lengths, PBKDF2
+  iterations and salt, finite-field DH prime sizes.
+- **TLS:** the JDK's own TLS through [Layer 1](/docs/java/layer1/) (JVM security properties), and
+  the cipher suites an application enables itself.
+- **Certificate chains:** the digests that signed each certificate of a validated path.
+- **Bouncy Castle**, in any package (shaded copies too): its JCA provider and its lightweight API
+  (`new SHA1Digest()`).
+
+<Aside type="caution" title="Pre-release">
+The current release is **0.1.0-alpha**. The agent, its native engine and the RPM, DEB and APK
+packages work and are tested on Java 8 to 26 (glibc and Alpine) and inside Keycloak. Interfaces may
+still change. Start a rollout with a policy in `audit` mode.
+</Aside>
+
+## What it does not do
+
+- It sees cryptography that runs **in the JVM through Java code**. If an application loads its own
+  OpenSSL through JNI, that is the [OpenSSL provider's](/docs/openssl/) job.
+- Code that deliberately removes the agent from inside the process (for example by retransforming
+  the hooked classes back) is out of scope. Like the OpenSSL guard, the agent protects against
+  accidental and casual use of weak crypto. It is not a sandbox.
+- Algorithms OpenSSL does not have (GOST, Skein, Falcon, …) cannot be named in a policy. They
+  follow the class default and `default_action`, so a deny-by-default policy blocks them.
+- Some parameters have no rule in the policy format yet, in Java or in OpenSSL: GCM tag and IV
+  length, and the RSA-OAEP digest.
+
+## Read next
+
+<CardGrid>
+  <LinkCard title="Quick start" description="Install the package, add the flag, see a denial." href="/docs/java/quickstart/" />
+  <LinkCard title="Options and commands" description="Every -D option, agent argument and lexcipher-java command." href="/docs/java/options/" />
+  <LinkCard title="How it works" description="Start-up, one call's path, the JDK-internal exemption, failing closed." href="/docs/java/how-it-works/" />
+  <LinkCard title="What is checked" description="Every hooked class and method, and what each one checks." href="/docs/java/hooks/" />
+  <LinkCard title="Containers and Kubernetes" description="Which libc build to use, and how to mount policy.bin so it loads." href="/docs/java/containers/" />
+  <LinkCard title="Performance" description="What the agent costs, measured on every pull request, Java 8 to 25." href="/docs/java/performance/" />
+</CardGrid>

@@ -1,0 +1,86 @@
+---
+/** One hooked call, from the application to its answer (Hooks.enforce). */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 460" xml:space="preserve" role="img" aria-label="The application calls Mac.init. The woven hook collects the facts. If the answer for those facts is cached it is used, otherwise liblexcipher_jni.so decides over JNI and the answer is cached. An allow returns at once. An audit or deny from a JDK-internal caller is exempt. Otherwise an audit sends an event and the call proceeds, and a deny sends an event and throws the exception the method declares.">
+    <defs>
+      <filter id="cp-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="cp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .cp-t { font: 700 14.5px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .cp-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .cp-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .cp-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .cp-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#cp-rough)">
+      <rect class="cp-box" x="20" y="52" width="210" height="80" rx="10"></rect>
+      <rect class="cp-box" x="270" y="52" width="200" height="80" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="cp-box" d="M520 92 L590 48 L660 92 L590 136 Z" style="fill:#FEF3C7"></path>
+      <rect class="cp-box" x="500" y="200" width="180" height="80" rx="10" style="fill:#DBEAFE"></rect>
+      <path class="cp-box" d="M730 92 L800 48 L870 92 L800 136 Z" style="fill:#FEF3C7"></path>
+      <rect x="930" y="62" width="150" height="60" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <path class="cp-box" d="M720 264 L800 216 L880 264 L800 312 Z" style="fill:#FEF3C7"></path>
+      <rect x="920" y="236" width="160" height="56" rx="8" fill="#F1F5F9" stroke="#64748B" stroke-width="2.2"></rect>
+      <rect x="560" y="370" width="230" height="68" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="2.2"></rect>
+      <rect x="820" y="370" width="260" height="68" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+
+      <path class="cp-ln" d="M230 92 L266 92" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M470 92 L516 92" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M660 92 L726 92" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M590 136 L590 196" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M680 230 C720 230 740 160 772 124" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M870 92 L926 92" style="stroke:#047857" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M800 136 L800 212" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M880 264 L916 264" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M780 306 C760 336 690 340 676 366" style="stroke:#B45309" marker-end="url(#cp-ah)"></path>
+      <path class="cp-ln" d="M820 306 C840 336 930 340 946 366" style="stroke:#B91C1C" marker-end="url(#cp-ah)"></path>
+    </g>
+
+    <text x="125" y="84" class="cp-t" text-anchor="middle">application</text>
+    <text x="125" y="108" class="cp-ts" text-anchor="middle">mac.init(key)</text>
+
+    <text x="370" y="84" class="cp-t" text-anchor="middle">woven hook</text>
+    <text x="370" y="108" class="cp-ts" text-anchor="middle">Hooks.macInit</text>
+    <text x="270" y="156" class="cp-lbl">facts: HmacSHA256, 32-byte key</text>
+
+    <text x="590" y="88" class="cp-ts" text-anchor="middle">answer</text>
+    <text x="590" y="104" class="cp-ts" text-anchor="middle">cached?</text>
+    <text x="668" y="82" class="cp-lbl">yes</text>
+    <text x="598" y="176" class="cp-lbl">no</text>
+
+    <text x="590" y="234" class="cp-t" text-anchor="middle">decide + cache</text>
+    <text x="590" y="256" class="cp-ts" text-anchor="middle">one JNI call into</text>
+    <text x="590" y="272" class="cp-ts" text-anchor="middle">liblexcipher_jni.so</text>
+
+    <text x="800" y="88" class="cp-ts" text-anchor="middle">plain</text>
+    <text x="800" y="104" class="cp-ts" text-anchor="middle">allow?</text>
+    <text x="1005" y="90" class="cp-t" text-anchor="middle" style="fill:#047857">allow</text>
+    <text x="1005" y="110" class="cp-lbl" text-anchor="middle">returns, no event</text>
+    <text x="878" y="82" class="cp-lbl">yes</text>
+    <text x="808" y="170" class="cp-lbl">audit / deny</text>
+
+    <text x="800" y="260" class="cp-ts" text-anchor="middle">JDK's own</text>
+    <text x="800" y="276" class="cp-ts" text-anchor="middle">caller?</text>
+    <text x="886" y="254" class="cp-lbl">yes</text>
+    <text x="1000" y="260" class="cp-t" text-anchor="middle" style="fill:#475569">exempt</text>
+    <text x="1000" y="280" class="cp-lbl" text-anchor="middle">Layer 1 governs</text>
+    <text x="793" y="342" class="cp-lbl">no</text>
+
+    <text x="675" y="398" class="cp-t" text-anchor="middle" style="fill:#B45309">audit</text>
+    <text x="675" y="420" class="cp-ts" text-anchor="middle">event, call proceeds</text>
+    <text x="950" y="398" class="cp-t" text-anchor="middle" style="fill:#B91C1C">deny</text>
+    <text x="950" y="420" class="cp-ts" text-anchor="middle">event + the API's exception</text>
+
+    <text x="20" y="226" class="cp-ts" style="fill:#B3261E">no valid policy:</text>
+    <text x="20" y="246" class="cp-ts" style="fill:#B3261E">every answer is deny</text>
+    <text x="20" y="282" class="cp-lbl">answers are kept per query</text>
+    <text x="20" y="300" class="cp-lbl">(policy is read once), so</text>
+    <text x="20" y="318" class="cp-lbl">the JNI call happens once</text>
+    <text x="20" y="336" class="cp-lbl">per distinct question</text>
+  </svg>
+  <figcaption>Hooks.enforce: the common case is a cached allow and an immediate return. Audit events are deduplicated over the policy's window, so a hot loop does not flood lexcipher-auditd.</figcaption>
+</figure>

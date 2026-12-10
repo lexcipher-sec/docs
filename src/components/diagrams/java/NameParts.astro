@@ -1,0 +1,59 @@
+---
+/** A compound Java name is decided by every part: PBEWithMD5AndDES (decide.rs, composition.rs). */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 420" xml:space="preserve" role="img" aria-label="The Java name PBEWithMD5AndDES is split into three registry entries: digest MD5, cipher DES-CBC and KDF PBKDF1. Each is looked up in the policy. In this example MD5 is audited, DES-CBC is denied and PBKDF1 is allowed. The strictest part decides, so the call is denied, and the message lists every part that is not plainly allowed, denied parts first.">
+    <defs>
+      <filter id="np-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="17"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="np-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .np-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .np-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .np-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .np-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .np-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="20" y="30" class="np-lbl">THE APPLICATION ASKS</text>
+    <text x="20" y="152" class="np-lbl">REGISTRY ENTRIES (lexcipher-format)</text>
+    <text x="20" y="312" class="np-lbl">ONE ANSWER</text>
+
+    <g filter="url(#np-rough)">
+      <rect class="np-box" x="330" y="42" width="440" height="66" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="np-box" x="110" y="168" width="220" height="74" rx="10"></rect>
+      <rect class="np-box" x="440" y="168" width="220" height="74" rx="10"></rect>
+      <rect class="np-box" x="770" y="168" width="220" height="74" rx="10"></rect>
+      <rect x="180" y="256" width="80" height="30" rx="7" fill="#FEF3C7" stroke="#B45309" stroke-width="2"></rect>
+      <rect x="510" y="256" width="80" height="30" rx="7" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2"></rect>
+      <rect x="840" y="256" width="80" height="30" rx="7" fill="#E3F4EC" stroke="#047857" stroke-width="2"></rect>
+      <rect class="np-box" x="190" y="326" width="720" height="74" rx="10" style="fill:#FBE3E1"></rect>
+
+      <path class="np-ln" d="M440 108 C400 140 260 140 222 164" marker-end="url(#np-ah)"></path>
+      <path class="np-ln" d="M550 108 L550 164" marker-end="url(#np-ah)"></path>
+      <path class="np-ln" d="M660 108 C700 140 840 140 878 164" marker-end="url(#np-ah)"></path>
+      <path class="np-ln" d="M220 286 C220 306 330 310 360 322" marker-end="url(#np-ah)"></path>
+      <path class="np-ln" d="M550 286 L550 322" marker-end="url(#np-ah)"></path>
+      <path class="np-ln" d="M880 286 C880 306 770 310 740 322" marker-end="url(#np-ah)"></path>
+    </g>
+
+    <text x="550" y="72" class="np-t" text-anchor="middle">SecretKeyFactory "PBEWithMD5AndDES"</text>
+    <text x="550" y="94" class="np-ts" text-anchor="middle">one Java name, three algorithms inside</text>
+
+    <text x="220" y="200" class="np-t" text-anchor="middle">digest  MD5</text>
+    <text x="220" y="222" class="np-ts" text-anchor="middle">from "…MD5…"</text>
+    <text x="550" y="200" class="np-t" text-anchor="middle">cipher  DES-CBC</text>
+    <text x="550" y="222" class="np-ts" text-anchor="middle">from "…DES"</text>
+    <text x="880" y="200" class="np-t" text-anchor="middle">kdf  PBKDF1</text>
+    <text x="880" y="222" class="np-ts" text-anchor="middle">from "PBEWith…"</text>
+
+    <text x="220" y="276" class="np-ts" text-anchor="middle" style="fill:#B45309" font-weight="700">audit</text>
+    <text x="550" y="276" class="np-ts" text-anchor="middle" style="fill:#B91C1C" font-weight="700">deny</text>
+    <text x="880" y="276" class="np-ts" text-anchor="middle" style="fill:#047857" font-weight="700">allow</text>
+
+    <text x="550" y="356" class="np-t" text-anchor="middle" style="fill:#B91C1C">strictest part wins: deny</text>
+    <text x="550" y="380" class="np-ts" text-anchor="middle">DES/CBC denied by policy (table); MD5 audited (table)</text>
+  </svg>
+  <figcaption>Every part can deny the name on its own, and every part that is not plainly allowed is named in the message, denied parts first. The policy in this example denies DES and audits MD5.</figcaption>
+</figure>

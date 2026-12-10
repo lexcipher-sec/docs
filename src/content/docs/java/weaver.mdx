@@ -1,0 +1,121 @@
+---
+title: The weaver
+description: 'How the agent changes JDK and Bouncy Castle classes with ASM: four hook shapes, tags from class headers, retransformation and failing closed.'
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import HookShapes from '../../../components/diagrams/java/HookShapes.astro';
+
+<DeebSays title="In short">
+The weaver (`Weaver.java`) is a `ClassFileTransformer` built on ASM. It looks at every class the
+JVM loads, decides from the name or from the class file's header whether the class has hooks, and
+adds one static call into `Hooks` per hook. It adds nothing else, so classes that are already
+loaded can be changed too.
+</DeebSays>
+
+## Four hook shapes
+
+<HookShapes />
+
+| Shape | When the call runs | Used by |
+|---|---|---|
+| `ENTER` | at the start of the method | most checks: `getInstance`, `service`, the `init` methods, `bcConstraints` |
+| `EXIT` | before each normal return; can pass the return value | `keyPair`, the SPI constructors, `certPathValidated` / `certPathBuilt`, Bouncy Castle primitives, TLS reporting |
+| `REWRITE` | at the start; the hook's result replaces one argument | `tlsSuites` (removes denied suites), `upgradeSize` / `upgradeSpec` / `bcUpgrade` (RSA upgrade) |
+| `GUARD` | at the start, and on every exit, exceptions included | Bouncy Castle's `ChaCha20Poly1305` only |
+
+A hook can pass `this`, any argument, the return value, the class's own name, or a constant.
+Methods without hooks are copied as they are, and a hooked method only gets the few extra stack
+slots its calls need. Max stack and stack map frames are not recomputed.
+
+## Which classes
+
+Every class goes through the same steps:
+
+1. **Ignored namespaces** are skipped at once: the agent's own package, `java.lang`, `java.util`,
+   `java.io`, `java.nio`, `java.time`, `java.text`, `jdk.internal`, `sun.nio`, `sun.reflect`,
+   `sun.net`, Kotlin, Scala and Groovy runtimes, and lambda classes. Synthetic classes are
+   skipped too.
+2. **By name:** the JCA engine classes and SPI base classes, `Security`, `Provider$Service`,
+   `SSLContext`, `SSLParameters`, `CertPathValidator`, `CertPathBuilder`, and the Bouncy Castle
+   classes ending in `.crypto.CryptoServicesRegistrar`, `.crypto.macs.HMac`,
+   `.crypto.PBEParametersGenerator`, `.crypto.generators.RSAKeyPairGenerator`,
+   `.crypto.generators.ECKeyPairGenerator` and `.crypto.modes.ChaCha20Poly1305`.
+3. **By tags:** a concrete class (not abstract, not an interface) is hooked if it inherits a tag.
+
+| Tag | Given by a supertype named | Hooks on concrete classes |
+|---|---|---|
+| SSL socket, server socket, engine | `javax.net.ssl.SSLSocket`, `SSLServerSocket`, `SSLEngine` | `setEnabledCipherSuites`; `startHandshake` (sockets); `wrap` / `unwrap` (engines) |
+| key pair generator | `java.security.KeyPairGeneratorSpi` | `initialize` (RSA upgrade), `generateKeyPair` (the real key) |
+| KEM | `javax.crypto.KEMSpi` (an interface) | constructors |
+| Bouncy Castle digest, cipher, MAC | `*.crypto.Digest`; `*.crypto.BlockCipher`, `StreamCipher`, `modes.AEADCipher`, `modes.AEADBlockCipher`; `*.crypto.Mac` | constructors (digests in `crypto.digests`), `init` (ciphers in `crypto.engines`, MACs in `crypto.macs`) |
+
+### Tags from the class file header
+
+A class's tags are its own plus its supertypes'. The weaver reads them from the class file's
+**header** (flags, superclass, interfaces), not by loading classes. A supertype that is not loaded
+yet is read through the loader of the class being loaded, as the JVM will. A `.class` resource is
+never hidden by the module system, so this works on every Java version.
+
+Each type's tags are kept per class loader, so a supertype is read once, not once per subclass.
+The boot, platform and system loaders have plain maps. Other loaders (an application server's
+web applications, for example) are kept with weak keys, and no value refers to a loader, so a
+discarded loader can still be collected. Supertypes in `java.lang`, `java.util`, `java.io`,
+`java.nio`, `java.time` and `java.text` carry no tag, so their class files are never read: most
+classes extend or implement one of them.
+
+## Classes that are already loaded
+
+Many JCA classes are loaded before `premain` runs. The installer therefore:
+
+1. loads the JCA classes hooked by name, so none is missed;
+2. adds the transformer with retransformation enabled;
+3. lists the loaded classes, keeps those the weaver wants (by name first, by tags only when the
+   name does not decide), and retransforms them **in one call**. If that call fails, it retries
+   class by class, so one class that cannot be changed does not leave the others unhooked;
+4. repeats for classes loaded meanwhile, up to eight passes.
+
+Retransformation can only change method bodies. That is why no hook adds a field or a method.
+
+## Failing closed on a JDK class
+
+If the weaver cannot change a JDK class (`java.*`, `javax.*`, `sun.*`, `com.sun.*`, `jdk.*`)
+that has hooks, at install or when it is loaded later, the agent sets its policy error. Every
+application crypto call is then refused, and stderr says which class and why:
+
+```text
+lexcipher: could not hook javax.crypto.Mac, application crypto calls will be refused: <error>
+```
+
+A non-JDK class that cannot be changed (a broken Bouncy Castle copy, for example) is left as it
+is; `-Dlexcipher.debug=true` reports it.
+
+## Newer class files
+
+ASM refuses class files newer than it knows. The weaver reads those with the version lowered to
+the newest one ASM reads, and writes the original version back into the result. Keeping ASM
+current is part of each release. A class that still cannot be parsed falls under the fail-closed
+rule above.
+
+## Why ASM, not Byte Buddy
+
+The agent was first built on Byte Buddy. It made JVM start-up about ten times slower: on Temurin
+21 a small program took 0.53 s wall and 1.54 s CPU with the agent, against 0.05 s and 0.07 s
+without it. Profiling put the cost in Byte Buddy, not in lexcipher: about 1,100 of its classes
+were loaded and JIT-compiled, and its matchers ran on every loaded class. Even with every hook
+removed it still added 0.21 to 0.50 s.
+
+Every hook the agent has is one of the four shapes above, so it needs none of Byte Buddy's type
+creation, delegation or class injection. ASM core is 41 classes; the agent jar shrank from 4.9 MB
+to about 0.2 MB. ASM is shaded and relocated (`io.github.lexciphersec.agent.shaded.asm`), so an
+application's own ASM is never affected, and its BSD licence ships in the jar
+(`META-INF/LICENSE-asm.txt`). The hooks, the classes they go on and the values they pass stayed
+the same, rule for rule; the full test suite on every JDK is the proof.
+
+<Aside type="note">
+The agent has no lambdas or streams. They load `java.lang.invoke` at start-up, which is part of
+the cost the ASM weaver removed. The measurements are on [Performance](/docs/java/performance/).
+</Aside>

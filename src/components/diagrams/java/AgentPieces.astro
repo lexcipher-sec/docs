@@ -1,0 +1,84 @@
+---
+/** lexcipher-java at a glance: application → JCA / JSSE / Bouncy Castle → agent hooks → JNI engine → policy.bin; events to lexcipher-auditd; Layer 1 for the JDK's own TLS. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 440" xml:space="preserve" role="img" aria-label="Inside one JVM, application code calls the JCA, JSSE or Bouncy Castle. The lexcipher agent's hooks ask liblexcipher_jni.so, which reads the signed policy.bin once and answers allow, audit or deny. Audit and deny events go to lexcipher-auditd. Layer 1 sets the JDK's own security properties from the same policy. The OpenSSL provider reads the same policy file.">
+    <defs>
+      <filter id="ja-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ja-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="ja-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ja-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ja-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ja-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ja-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .ja-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="34" class="ja-lbl">ONE JVM (-javaagent:lexcipher-agent.jar)</text>
+    <text x="724" y="34" class="ja-lbl">ON THE HOST</text>
+
+    <g filter="url(#ja-rough)">
+      <rect x="20" y="46" width="624" height="364" rx="14" fill="none" stroke="#151515" stroke-width="2" stroke-dasharray="8 7"></rect>
+      <rect class="ja-box" x="44" y="70" width="300" height="74" rx="10"></rect>
+      <rect class="ja-box" x="44" y="206" width="300" height="74" rx="10"></rect>
+      <rect class="ja-box" x="400" y="206" width="220" height="74" rx="10" style="fill:#FFEDD5"></rect>
+      <rect class="ja-box" x="400" y="318" width="220" height="74" rx="10" style="fill:#DBEAFE"></rect>
+      <rect x="400" y="84" width="62" height="40" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="470" y="84" width="62" height="40" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="2.2"></rect>
+      <rect x="540" y="84" width="80" height="40" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <rect class="ja-box" x="720" y="58" width="360" height="90" rx="10" style="fill:#FEF3C7"></rect>
+      <rect class="ja-box" x="720" y="186" width="200" height="74" rx="10"></rect>
+      <path class="ja-box" d="M720 300 L882 300 L904 322 L904 398 L720 398 Z"></path>
+      <path class="ja-ln" d="M882 300 L882 322 L904 322"></path>
+      <rect class="ja-box" x="950" y="310" width="136" height="80" rx="10" style="fill:#DBEAFE"></rect>
+
+      <path class="ja-ln" d="M194 144 L194 202" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M344 243 L396 243" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M510 280 L510 314" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M510 204 L510 128" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M620 355 C670 355 680 350 716 350" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M620 335 C680 330 680 225 716 224" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M716 104 C680 104 666 104 648 104" marker-end="url(#ja-ah)"></path>
+      <path class="ja-ln" d="M904 350 L946 350" marker-end="url(#ja-ah)"></path>
+    </g>
+
+    <text x="194" y="100" class="ja-t" text-anchor="middle" font-weight="700">application code</text>
+    <text x="194" y="124" class="ja-ts" text-anchor="middle">MessageDigest.getInstance("MD5")</text>
+    <text x="194" y="236" class="ja-t" text-anchor="middle" font-weight="700">JCA · JSSE · Bouncy Castle</text>
+    <text x="194" y="260" class="ja-ts" text-anchor="middle">the providers you already use</text>
+    <text x="510" y="236" class="ja-t" text-anchor="middle" font-weight="700">lexcipher-agent.jar</text>
+    <text x="510" y="260" class="ja-ts" text-anchor="middle">hooks at choke points</text>
+    <text x="510" y="348" class="ja-t" text-anchor="middle" font-weight="700">liblexcipher_jni.so</text>
+    <text x="510" y="372" class="ja-ts" text-anchor="middle">Rust · lexcipher-format</text>
+
+    <text x="350" y="234" class="ja-lbl">asks</text>
+    <text x="518" y="302" class="ja-lbl">check()</text>
+    <text x="518" y="168" class="ja-lbl">the answer</text>
+    <text x="431" y="109" class="ja-ts" text-anchor="middle" style="fill:#047857" font-weight="700">allow</text>
+    <text x="501" y="109" class="ja-ts" text-anchor="middle" style="fill:#B45309" font-weight="700">audit</text>
+    <text x="580" y="109" class="ja-ts" text-anchor="middle" style="fill:#B91C1C" font-weight="700">deny</text>
+
+    <text x="900" y="86" class="ja-t" text-anchor="middle" font-weight="700">Layer 1: JVM security settings</text>
+    <text x="900" y="110" class="ja-ts" text-anchor="middle">jdk.tls.disabledAlgorithms, …</text>
+    <text x="900" y="132" class="ja-ts" text-anchor="middle">set once, for the JDK's own TLS</text>
+
+    <text x="820" y="216" class="ja-t" text-anchor="middle" font-weight="700">lexcipher-auditd</text>
+    <text x="820" y="240" class="ja-ts" text-anchor="middle">audit.sock</text>
+    <text x="664" y="206" class="ja-lbl">events</text>
+
+    <text x="810" y="334" class="ja-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="810" y="356" class="ja-ts" text-anchor="middle">/etc/lexcipher/</text>
+    <text x="810" y="378" class="ja-ts" text-anchor="middle">signed, root-owned</text>
+    <text x="651" y="384" class="ja-lbl">read once</text>
+
+    <text x="1018" y="340" class="ja-t" text-anchor="middle" font-weight="700">OpenSSL</text>
+    <text x="1018" y="362" class="ja-ts" text-anchor="middle">provider: the</text>
+    <text x="1018" y="380" class="ja-ts" text-anchor="middle">same file</text>
+
+    <text x="660" y="430" class="ja-ts" style="fill:#B3261E">no valid policy → application crypto refused</text>
+  </svg>
+  <figcaption>The agent decides; it never encrypts. Every algorithm still runs in the JDK's providers or in Bouncy Castle, exactly as before.</figcaption>
+</figure>

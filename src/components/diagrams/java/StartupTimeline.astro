@@ -1,0 +1,95 @@
+---
+/** What premain does, in order (agent Installer.install). */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1120 330" xml:space="preserve" role="img" aria-label="Agent start-up in nine steps: append the jar to the boot class path; read agent arguments; on Java 9 and later open java.lang to the agent; load the native library and verify the policy; apply Layer 1; preload the JCA classes; on Java 9 and later let every boot module read the agent; weave; check that every hooked JCA class was changed. A failed policy or a class that could not be hooked makes every application crypto call refused; then main runs.">
+    <defs>
+      <filter id="st-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="st-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .st-t { font: 700 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .st-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .st-red { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #B91C1C; }
+      .st-n { font: 700 13px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .st-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+    </style>
+
+    <text x="20" y="22" class="st-lbl">premain, before the application's main()</text>
+
+    <g filter="url(#st-rough)">
+      <path d="M60 165 L1080 165" fill="none" stroke="#151515" stroke-width="2.6" stroke-linecap="round" marker-end="url(#st-ah)"></path>
+      <circle cx="120" cy="165" r="15" fill="#DBEAFE" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="230" cy="165" r="15" fill="#DBEAFE" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="340" cy="165" r="15" fill="#FFFFFF" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="450" cy="165" r="15" fill="#FFEDD5" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="560" cy="165" r="15" fill="#FEF3C7" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="670" cy="165" r="15" fill="#DBEAFE" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="780" cy="165" r="15" fill="#FFFFFF" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="890" cy="165" r="15" fill="#FFEDD5" stroke="#151515" stroke-width="2.2"></circle>
+      <circle cx="1000" cy="165" r="15" fill="#FBE3E1" stroke="#151515" stroke-width="2.2"></circle>
+      <path d="M120 150 L120 128 M340 150 L340 128 M560 150 L560 128 M780 150 L780 128 M1000 150 L1000 128" stroke="#151515" stroke-width="1.6"></path>
+      <path d="M230 180 L230 202 M450 180 L450 202 M670 180 L670 202 M890 180 L890 202" stroke="#151515" stroke-width="1.6"></path>
+    </g>
+
+    <text x="120" y="170" class="st-n" text-anchor="middle">1</text>
+    <text x="230" y="170" class="st-n" text-anchor="middle">2</text>
+    <text x="340" y="170" class="st-n" text-anchor="middle">3</text>
+    <text x="450" y="170" class="st-n" text-anchor="middle">4</text>
+    <text x="560" y="170" class="st-n" text-anchor="middle">5</text>
+    <text x="670" y="170" class="st-n" text-anchor="middle">6</text>
+    <text x="780" y="170" class="st-n" text-anchor="middle">7</text>
+    <text x="890" y="170" class="st-n" text-anchor="middle">8</text>
+    <text x="1000" y="170" class="st-n" text-anchor="middle">9</text>
+
+    <text x="120" y="56" class="st-t" text-anchor="middle">boot class path</text>
+    <text x="120" y="78" class="st-ts" text-anchor="middle">the jar is appended,</text>
+    <text x="120" y="96" class="st-ts" text-anchor="middle">so java.base and any</text>
+    <text x="120" y="114" class="st-ts" text-anchor="middle">loader reach Hooks</text>
+
+    <text x="340" y="56" class="st-t" text-anchor="middle">Java 9+: java.lang</text>
+    <text x="340" y="78" class="st-ts" text-anchor="middle">opened to the agent</text>
+    <text x="340" y="96" class="st-ts" text-anchor="middle">(Modules9), to load</text>
+    <text x="340" y="114" class="st-ts" text-anchor="middle">the library as java.base</text>
+
+    <text x="560" y="56" class="st-t" text-anchor="middle">Layer 1</text>
+    <text x="560" y="78" class="st-ts" text-anchor="middle">jdk.tls.*, certpath,</text>
+    <text x="560" y="96" class="st-ts" text-anchor="middle">key sizes: from the</text>
+    <text x="560" y="114" class="st-ts" text-anchor="middle">policy, into the JDK</text>
+
+    <text x="780" y="56" class="st-t" text-anchor="middle">Java 9+: modules</text>
+    <text x="780" y="78" class="st-ts" text-anchor="middle">every boot module</text>
+    <text x="780" y="96" class="st-ts" text-anchor="middle">reads the agent's</text>
+    <text x="780" y="114" class="st-ts" text-anchor="middle">(redefineModule)</text>
+
+    <text x="1000" y="56" class="st-t" text-anchor="middle">check</text>
+    <text x="1000" y="78" class="st-ts" text-anchor="middle">every hooked JCA</text>
+    <text x="1000" y="96" class="st-ts" text-anchor="middle">class was changed?</text>
+    <text x="1000" y="114" class="st-red" text-anchor="middle">no → refuse all</text>
+
+    <text x="230" y="222" class="st-t" text-anchor="middle">agent arguments</text>
+    <text x="230" y="244" class="st-ts" text-anchor="middle">log=true becomes</text>
+    <text x="230" y="262" class="st-ts" text-anchor="middle">-Dlexcipher.log=true;</text>
+    <text x="230" y="280" class="st-ts" text-anchor="middle">a -D flag wins</text>
+
+    <text x="450" y="222" class="st-t" text-anchor="middle">native + policy</text>
+    <text x="450" y="244" class="st-ts" text-anchor="middle">load the .so, read</text>
+    <text x="450" y="262" class="st-ts" text-anchor="middle">and verify policy.bin</text>
+    <text x="450" y="280" class="st-red" text-anchor="middle">fails → refuse all</text>
+
+    <text x="670" y="222" class="st-t" text-anchor="middle">preload JCA</text>
+    <text x="670" y="244" class="st-ts" text-anchor="middle">Cipher, Mac, Signature…</text>
+    <text x="670" y="262" class="st-ts" text-anchor="middle">loaded now, so they</text>
+    <text x="670" y="280" class="st-ts" text-anchor="middle">are retransformed</text>
+
+    <text x="890" y="222" class="st-t" text-anchor="middle">weave</text>
+    <text x="890" y="244" class="st-ts" text-anchor="middle">warm up ASM, add the</text>
+    <text x="890" y="262" class="st-ts" text-anchor="middle">transformer, retransform</text>
+    <text x="890" y="280" class="st-ts" text-anchor="middle">loaded classes in 1 call</text>
+
+    <text x="1080" y="200" class="st-t" text-anchor="end">main()</text>
+    <text x="20" y="318" class="st-lbl">"refuse all": the JVM starts, but every application crypto call is denied, with the reason on stderr.</text>
+  </svg>
+  <figcaption>Installer.install, step by step. If installing throws, the JVM does not start at all.</figcaption>
+</figure>

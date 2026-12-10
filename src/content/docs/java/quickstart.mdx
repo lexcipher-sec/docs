@@ -1,0 +1,156 @@
+---
+title: Quick start
+description: 'Install lexcipher-java, start a JVM with the agent, check the policy and see a refusal.'
+sidebar:
+  order: 1
+---
+
+import { Aside, Steps, Tabs, TabItem } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+You need two things on the machine: a signed `/etc/lexcipher/policy.bin`, and the
+`lexcipher-java` package. Then add `-javaagent:/usr/share/lexcipher/lexcipher-agent.jar` to the
+JVM. Start with a policy in `audit` mode and read the events before you enforce anything.
+</DeebSays>
+
+## What you need
+
+- Linux on `amd64` or `arm64`.
+- Java 8 or later. CI runs the agent on Temurin 8, 11, 17, 21, 25 and 26.
+- A signed `policy.bin` in `/etc/lexcipher/`, written with `lexcipherctl` from
+  [lexcipher-openssl](/docs/openssl/). The Java agent reads the same file as the OpenSSL provider.
+- For the native library: glibc 2.34 or later (EL9+, Debian 12+, Ubuntu 22.04+), or musl (Alpine)
+  with `libgcc`.
+
+<Aside type="note" title="Which policies a build accepts">
+The native library only loads policies signed by a key whose public half was compiled into it.
+Release builds trust only the lexcipher-sec release key. To enforce policies you sign yourself,
+build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST_ANCHORS`
+(`lexcipherctl anchor key.pem` prints the line). See [Policy](/docs/policy/).
+</Aside>
+
+## Install and run
+
+<Steps>
+
+1. **Put the policy in place.** On a host, `lexcipherctl apply` installs the policy, checks it with
+   a smoke test and keeps the previous one for `lexcipherctl rollback`:
+
+   ```sh
+   sudo lexcipherctl apply policy.yaml --policy policy.bin
+   ```
+
+   The result is `/etc/lexcipher/policy.bin`: root-owned and not writable by group or others. The
+   loader refuses anything else (see [Containers and Kubernetes](/docs/java/containers/)).
+
+2. **Install the package** from the
+   [releases](https://github.com/lexcipher-sec/lexcipher-java/releases). Each file has a SHA-256
+   in `SHA256SUMS`.
+
+   <Tabs>
+     <TabItem label="RPM (EL9+)">
+       ```sh
+       sudo dnf install ./lexcipher-java-0.1.0.alpha.5-1.x86_64.rpm
+       ```
+     </TabItem>
+     <TabItem label="DEB (Debian, Ubuntu)">
+       ```sh
+       sudo apt install ./lexcipher-java_0.1.0.alpha.5_amd64.deb
+       ```
+     </TabItem>
+     <TabItem label="APK (Alpine)">
+       ```sh
+       apk add --allow-untrusted ./lexcipher-java_0.1.0_alpha.5_x86_64.apk
+       ```
+       The package depends on `libgcc`.
+     </TabItem>
+     <TabItem label="Tarball (no package manager)">
+       ```sh
+       tar xzf lexcipher-java-0.1.0-alpha.5-linux-amd64.tar.gz
+       # lexcipher-agent.jar, liblexcipher_jni.so, README.md, LICENSE
+       ```
+       Use `linux-musl-<arch>` on Alpine. Copy the two files where you like and pass
+       `-Dlexcipher.native=/path/liblexcipher_jni.so`.
+     </TabItem>
+   </Tabs>
+
+   The packages install:
+
+   | File | Path |
+   |---|---|
+   | The agent | `/usr/share/lexcipher/lexcipher-agent.jar` |
+   | The native engine | `/usr/lib/lexcipher/liblexcipher_jni.so` |
+   | The command line | `/usr/bin/lexcipher-java` |
+
+3. **Start the JVM with the agent,** for one application or for every JVM in the environment:
+
+   ```sh
+   java -javaagent:/usr/share/lexcipher/lexcipher-agent.jar -jar app.jar
+
+   export JAVA_TOOL_OPTIONS="-javaagent:/usr/share/lexcipher/lexcipher-agent.jar"
+   ```
+
+4. **Check what the policy says.** `lexcipher-java` runs the agent jar as a command
+   (`java -jar /usr/share/lexcipher/lexcipher-agent.jar "$@"`):
+
+   ```sh
+   lexcipher-java status                                  # policy, library, Layer 1 settings
+   lexcipher-java check Cipher DESede/CBC/PKCS5Padding    # deny: DESede/CBC/PKCS5Padding denied by policy (table)
+   lexcipher-java check rsa 2048 SIGNING
+   ```
+
+   The exit status is 0 for allowed or audited, 1 for denied or no policy, 2 for a usage error.
+   Every command is listed in [Options and commands](/docs/java/options/).
+
+</Steps>
+
+## See a refusal
+
+Any code that asks for a denied algorithm fails with the exception its API declares. With a
+policy that denies DES and audits MD5, this program:
+
+```java title="Weak.java"
+import javax.crypto.SecretKeyFactory;
+
+public class Weak {
+    public static void main(String[] args) throws Exception {
+        SecretKeyFactory.getInstance("PBEWithMD5AndDES");
+    }
+}
+```
+
+fails like this when run with the agent:
+
+```text
+Exception in thread "main" java.security.NoSuchAlgorithmException: lexcipher: DES/CBC denied by policy (table); MD5 audited (table)
+```
+
+The message lists every part of the name that is not plainly allowed, denied parts first, so one
+run shows everything to fix. [Name mapping](/docs/java/names/) explains how a Java name is split
+into parts.
+
+Add `-Dlexcipher.log=true` to print every audit and deny decision to stderr as well:
+
+```text
+[lexcipher] deny: DES/CBC denied by policy (table); MD5 audited (table)
+```
+
+## Roll out safely
+
+<Steps>
+
+1. Build the policy with its rules in `audit` mode, or with `default_action: audit`.
+2. Start the application with the agent. Nothing is refused; every use outside the policy is
+   reported to `lexcipher-auditd` (`/run/lexcipher/audit.sock`).
+3. Read the events. Inside Keycloak, for example, the audit stream shows MD5 and SHA-1 (Liquibase
+   checksums), RSA-2048 realm keys and BLAKE2b (Argon2). Most applications use something you did
+   not expect.
+4. Fix the application or adjust the policy, then switch the rules to `enforce` and sign a new
+   policy with a higher epoch.
+
+</Steps>
+
+<Aside type="tip">
+The policy is read once, when the JVM starts. Changing it always means restarting the JVM.
+</Aside>
