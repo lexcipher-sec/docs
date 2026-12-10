@@ -17,6 +17,9 @@ until someone has looked at it.
 
 ## The guards
 
+Why the proof is built this way is decision [0036](/docs/decisions/0036-java-coverage-proof/).
+The matrix of Java versions and policies is in [Test matrix](/docs/testing/test-matrix/#lexcipher-java).
+
 | Guard | What it proves |
 |---|---|
 | **Inventory** (`tests/inventory/`, `tools/inventory/run.sh`) | Every service name of Temurin 8, 11, 17, 21, 25 and 26 and of Bouncy Castle 1.87 is listed: about 1,900 JCA names, 162 Bouncy Castle primitives and 178 Bouncy Castle constraint reports. CI regenerates it every week and fails when a JDK or Bouncy Castle release adds a name. |
@@ -54,7 +57,7 @@ aliases, OIDs and case the same way, and are kept in step. See [Name mapping](/d
 | TLS suites chosen by the application | 3DES and RC4 suites are removed from `setEnabledCipherSuites` and `SSLParameters` lists under the strict policy; a list of only denied suites is refused; under audit they stay and are reported. |
 | A real application | Keycloak starts, issues tokens and serves the admin API. Its audit stream shows MD5 and SHA-1 (Liquibase checksums), RSA-2048 realm keys and BLAKE2b (Argon2): the reason rollouts start in `audit` mode. |
 
-On pull requests, [bisbis](/docs/testing/) also runs the suites with CPU and memory-leak checks,
+On pull requests, [bisbis](/docs/testing/bisbis/) also runs the suites with CPU and memory-leak checks,
 and measures [performance](/docs/java/performance/).
 
 ## Running them

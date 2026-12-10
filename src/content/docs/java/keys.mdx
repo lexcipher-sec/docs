@@ -25,7 +25,7 @@ RSA requests can be raised to the policy minimum instead of failing.
 | PBKDF2 | `SecretKeyFactory.generateSecret(PBEKeySpec)` and `Cipher.init` (`PBEParameterSpec` / `AlgorithmParameters`) | `pbkdf2`: iterations, salt length, PRF |
 | DH (finite field) | `KeyPairGenerator.generateKeyPair`, `KeyAgreement.init` | `dh.keygen` / `dh.keyexch`: prime size, `min_bits` and `max_bits` |
 
-Each rule has its own mode: `off`, `audit` (report the violation, allow) or `enforce` (deny).
+The rules themselves are in the [Rules reference](/docs/policy/rules-reference/). Each rule has its own mode: `off`, `audit` (report the violation, allow) or `enforce` (deny).
 Rule boundaries hold exactly: in the test suite, 10000 iterations and a 16-byte salt pass, and
 9999 or 15 do not, under a policy that requires those minimums.
 
@@ -88,6 +88,8 @@ Bouncy Castle's `DEFAULT` are allowed; `SHA1PRNG` is reported, and refused with
 
 ## Finite-field DH
 
+The policy side is [DH](/docs/policy/rules-reference/#dh) in the rules reference.
+
 `KeyPairGenerator("DH")` and `KeyAgreement("DH")` check the size of the prime against the policy's
 `dh.keygen` and `dh.keyexch` rules, on every provider. A prime below `min_bits` is refused as
 `KeyTooSmall`, above `max_bits` as `KeyTooLarge`. The audit event is `java-dh`.
@@ -101,6 +103,9 @@ unreleased part of the lexcipher-java changelog; `0.1.0-alpha.5` reads format v3
 </Aside>
 
 ## Certificate chains
+
+The policy side is [X.509 chain signatures](/docs/policy/rules-reference/#x509-chain-signatures);
+the OpenSSL guard enforces the same rule ([Certificate chains](/docs/openssl/guard/#certificate-chains)).
 
 The `x509.chain_signature` rule limits the digests used to **sign the certificates** of a
 validated chain. Handshake signatures are a different rule (`tls.signature_algorithms`).
