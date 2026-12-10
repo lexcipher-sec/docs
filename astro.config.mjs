@@ -24,13 +24,13 @@ export default defineConfig({
       // (ordered by `sidebar.order` in each page's frontmatter), so a section is added or
       // grown by adding files, without touching this config.
       sidebar: [
-        { label: 'Start here', autogenerate: { directory: 'start' } },
-        { label: 'Policy', autogenerate: { directory: 'policy' } },
-        { label: 'lexcipher-openssl', autogenerate: { directory: 'openssl' } },
-        { label: 'lexcipher-java', autogenerate: { directory: 'java' } },
-        { label: 'Testing and performance', autogenerate: { directory: 'testing' } },
-        { label: 'Operations', autogenerate: { directory: 'operations' } },
-        { label: 'Decisions', collapsed: true, autogenerate: { directory: 'decisions' } },
+        { label: 'Start here', items: [{ autogenerate: { directory: 'start' } }] },
+        { label: 'Policy', items: [{ autogenerate: { directory: 'policy' } }] },
+        { label: 'lexcipher-openssl', items: [{ autogenerate: { directory: 'openssl' } }] },
+        { label: 'lexcipher-java', items: [{ autogenerate: { directory: 'java' } }] },
+        { label: 'Testing and performance', items: [{ autogenerate: { directory: 'testing' } }] },
+        { label: 'Operations', items: [{ autogenerate: { directory: 'operations' } }] },
+        { label: 'Decisions', collapsed: true, items: [{ autogenerate: { directory: 'decisions' } }] },
       ],
     }),
   ],
