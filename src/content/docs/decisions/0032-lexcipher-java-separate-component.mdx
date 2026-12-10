@@ -1,0 +1,63 @@
+---
+title: '0032: Java is a separate component, lexcipher-java'
+description: 'Why the Java side lives in its own repository and leaves lexcipher-openssl untouched.'
+sidebar:
+  order: 32
+  label: '0032 · lexcipher-java'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04 · Supersedes [0030](/docs/decisions/0030-java-generator-and-agent/)
+
+## Context
+
+[0030](/docs/decisions/0030-java-generator-and-agent/) put a Java configuration generator in
+the CLI and the agent in the core monorepo, with a Java parser for `policy.bin`. Three things
+changed after that:
+
+- lexcipher-openssl v0.2.1 was released and considered complete for OpenSSL. Its CLI should not
+  change for Java.
+- Research on Bouncy Castle showed that much Java crypto never goes through the JCA: the
+  lightweight API, and shaded copies of Bouncy Castle inside other libraries. Hooking only the
+  JCA API isn't enough.
+- A Java re-implementation of the policy parser and evaluator would duplicate security-critical
+  code, and could drift from the provider.
+
+## Decision
+
+1. **One new component in its own repository**, `lexcipher-sec/lexcipher-java`, with three
+   parts:
+   - `liblexcipher_jni.so`, the Rust decision engine (`native/`);
+   - `lexcipher-agent.jar`, the Java agent (`agent/`);
+   - a CLI inside the jar (`gen`, `status`, `check`).
+2. **lexcipher-openssl and `lexcipherctl` don't change.** What is shared is the signed
+   `policy.bin` and the `lexcipher-format` crate, consumed by git tag.
+3. **Not a crypto library and not a JCA provider.** Applications keep their providers and
+   Bouncy Castle; lexcipher only decides (the principle of ADR 0001).
+4. **No FIPS-specific path.** Policies target standards in general. FIPS is one possible policy,
+   not a separate build or mode.
+5. **Java 8 is the minimum.** Tested on Temurin 8, 11, 17, 21, 25 and 26.
+
+```console
+$ java -javaagent:/usr/share/lexcipher/lexcipher-agent.jar -jar app.jar
+```
+
+## Consequences
+
+- The Java side releases on its own schedule. Format skew is controlled by pinning the
+  `lexcipher-format` tag ([0033](/docs/decisions/0033-java-engine-rust-jni/)).
+- `gen java` and `check java` move from `lexcipherctl` into the agent jar's CLI.
+- The repository started with the decision engine (v0.1.0-alpha.1); the agent followed.
+
+## Alternatives considered
+
+- **0030 as written (monorepo and a Java parser):** duplicates the evaluator in Java and changes
+  the released OpenSSL CLI.
+- **A JCA policy provider:** can't deny ([0030](/docs/decisions/0030-java-generator-and-agent/)).
+
+## Related
+
+- [0033: the engine is Rust over JNI](/docs/decisions/0033-java-engine-rust-jni/)
+- [0034: interception at choke points](/docs/decisions/0034-java-interception-and-keys/)
+- [0037: repository governance](/docs/decisions/0037-java-repo-governance/)

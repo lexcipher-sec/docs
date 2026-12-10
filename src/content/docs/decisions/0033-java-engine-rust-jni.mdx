@@ -1,0 +1,68 @@
+---
+title: '0033: The Java decision engine is the Rust lexcipher-format, called over JNI'
+description: 'One evaluator for OpenSSL and Java: the agent asks a Rust library that verifies and evaluates policy.bin exactly like the provider.'
+sidebar:
+  order: 33
+  label: '0033 · Rust engine over JNI'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import JniEngine from '../../../components/diagrams/decisions/D2_JniEngine.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04
+
+## Context
+
+The agent has to verify `policy.bin` and evaluate it exactly as the OpenSSL provider does. Two
+facts about Java 8, the minimum version, shape how:
+
+- it has no Foreign Function & Memory API;
+- it has no Unix datagram sockets, which the audit transport uses (ADR 0010).
+
+## Decision
+
+1. **The engine is Rust**, `liblexcipher_jni.so`:
+   - it loads the policy with the provider's own loader (root-owned file, `O_NOFOLLOW`);
+   - it verifies the ECDSA P-384 signature with the `p384` crate, against trust anchors compiled
+     in by `build.rs` from `LEXCIPHER_TRUST_ANCHORS`. Release builds take the production anchor
+     from a repository variable; the private key is never in CI;
+   - it evaluates with `lexcipher-format`, pinned to a lexcipher-openssl tag.
+2. **JNI, not FFM**, because the minimum is Java 8.
+3. **Vendored provider modules.** `native/src/upstream/loader.rs` and `audit.rs` are byte copies
+   from the pinned tag. CI fails if they differ.
+4. **A narrow interface.** Java calls one pure function, `check(op, alg, a, b, detail)`. Only a
+   non-allow answer on real use calls `event(...)`. Every export is wrapped in `catch_unwind`, so
+   a Rust panic can never unwind into the JVM.
+5. **Audit through the native library**, reusing the provider's audit code: the same socket
+   (`/run/lexcipher/audit.sock`), the same de-duplication and rate limit, operation names
+   prefixed `java-`.
+6. **Fail closed.** With no valid policy, or no native library, every application crypto call is
+   denied. JDK-internal calls keep working
+   ([0034](/docs/decisions/0034-java-interception-and-keys/)).
+
+<JniEngine />
+
+## Consequences
+
+- One evaluator for OpenSSL and Java. Parity is by construction, not by tests.
+- Native packages are built per architecture (amd64, arm64), with a glibc baseline from an EL9
+  build.
+- Rust security advisories reach the agent too. For example, `p384` was moved to 0.14 to leave
+  `crypto-bigint` 0.5 (RUSTSEC-2026-0387).
+
+<Aside title="Why not just port the evaluator to Java?">
+Two implementations of the same security decision will drift, and every drift is a place where
+the same policy says different things on the same host.
+</Aside>
+
+## Alternatives considered
+
+- **A Java parser and evaluator:** duplicated security-critical code, with a drift risk.
+- **Audit to stderr or journald:** a different pipeline from the provider's, and it loses
+  de-duplication.
+
+## Related
+
+- [0025: policy signing](/docs/decisions/0025-policy-signing-ecdsa-p384/)
+- [0032: lexcipher-java](/docs/decisions/0032-lexcipher-java-separate-component/)
+- [0035: name mapping by parts](/docs/decisions/0035-java-name-mapping-by-parts/)

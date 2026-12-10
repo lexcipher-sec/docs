@@ -1,0 +1,106 @@
+---
+title: '0038: The Java agent adds its hooks with ASM, not Byte Buddy'
+description: 'Why the agent replaced Byte Buddy with a small ASM weaver, the four hook shapes, and what it did to JVM start-up.'
+sidebar:
+  order: 38
+  label: '0038 · ASM weaver'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import HookShapes from '../../../components/diagrams/decisions/D2_HookShapes.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-10 · Implemented in [lexcipher-java#53](https://github.com/lexcipher-sec/lexcipher-java/pull/53) · Amends [0034](/docs/decisions/0034-java-interception-and-keys/) §2 and [0030](/docs/decisions/0030-java-generator-and-agent/)
+
+## Context
+
+The agent made JVM start-up about **ten times slower**. On Temurin 21 (a CI runner):
+
+| Program | Without the agent | With the agent (Byte Buddy) |
+|---|---|---|
+| small program | 0.05 s wall, 0.07 s CPU | 0.53 s wall, 1.54 s CPU |
+| loads 6000 classes (stands in for a large application) | 0.40 s wall | 1.66 s wall |
+
+Profiling from the first instruction (async-profiler, wall and CPU) put the cost in Byte Buddy,
+not in lexcipher:
+
+- lexcipher's own work (loading the native library, verifying the policy, Layer 1) was under 1 %;
+- about **1,100 Byte Buddy classes** were loaded and JIT-compiled: 68 % of CPU, on the compiler
+  threads;
+- its transformer and matchers ran on every loaded class: 25 % on the main thread.
+
+Measured variants (in [bisbis](https://github.com/lexcipher-sec/bisbis)) separated two parts:
+
+- **Matching** grows with the number of classes. Hooking the SPI base classes' constructors
+  instead of every subclass, caching type descriptions for the JVM's own loaders, and doing the
+  cheap checks first cut CPU by 25–28 % ([lexcipher-java#51](https://github.com/lexcipher-sec/lexcipher-java/pull/51)).
+- **Byte Buddy's fixed cost:** with every hook removed it still added 0.21 s (small program) to
+  0.50 s (6000 classes) of wall time. No setting removes it.
+
+Every hook the agent has is a static call into `Hooks`, in one of four shapes. None of them uses
+what Byte Buddy is for: type creation, delegation or class injection.
+
+## Decision
+
+1. **ASM core replaces Byte Buddy.** A `ClassFileTransformer`, the `Weaver`, visits only the
+   hooked methods and adds the calls.
+   - It adds no members, so classes that are already loaded can be retransformed.
+   - Methods without hooks are copied as they are.
+   - Hooked methods get four more stack slots; max stack and frames are not recomputed.
+   - ASM is shaded and relocated (`io.github.lexciphersec.agent.shaded.asm`), and its BSD
+     licence ships in the jar.
+2. **The class hierarchy comes from the class-file header.** A class's tags (SSL socket, server
+   socket or engine; key-pair-generator SPI; KEM SPI; Bouncy Castle digest, cipher or MAC) are
+   its own plus its supertypes'. The header gives the superclass and interfaces.
+   - Tags are kept per class loader: plain maps for the boot, platform and system loaders, weak
+     keys for the others. No value refers to a loader, so no loader is kept alive.
+   - A supertype that isn't loaded yet is read through the subtype's loader. A `.class`
+     resource is never encapsulated in a module.
+3. **Same rules, rule for rule.** The classes and methods hooked, and the values passed, are
+   those of the Byte Buddy agent after #51. The test suite (every JDK from 8 to 26, every policy
+   mode) is the proof.
+4. **Fail closed on a JDK class.** If a JDK class that has hooks can't be changed, at install or
+   when it is loaded later, the agent sets its policy error: every application crypto call is
+   refused, and stderr says which class and why. Byte Buddy's listener dropped these errors and
+   left the class unhooked.
+5. **Newer class files.** A class file newer than ASM can read (Java 29+ at ASM 9.11) is read
+   with a clamped version, and the original version is written back. Keeping ASM current is a
+   release task. A class ASM can't parse falls under rule 4.
+6. **No lambdas or streams in the agent.** They load `java.lang.invoke` at start-up, which is
+   part of the cost this decision removes.
+
+<HookShapes />
+
+## Consequences
+
+- **Start-up:** most of Byte Buddy's fixed cost is gone, and matching stays per class with cached
+  supertypes. The agent jar went from **4.9 MB to 226 KB**.
+- **Measured on every pull request that asks:** `@bisbis bench` measures JVM start-up (small
+  program and 6000 classes), classes loaded, JIT compilations and the agent's install time, on
+  each supported Java version.
+- **Maintenance:** the bytecode is written by hand, in four shapes, without `@Advice`. A new hook
+  must fit one of them or add a shape. Hooks with a return value must return a reference, and
+  only `this` may come before it.
+- **Supply chain:** one small dependency (ASM core, 41 classes) instead of Byte Buddy (about
+  3,000 classes, with its own copy of ASM).
+- **Risk:** hand-written bytecode can fail verification. The guard's handler frame declares only
+  `this`, and the other shapes add no branches. The suite on every JDK, and the Keycloak and
+  Spring Boot runs, exercise each hook.
+
+<Aside title="After this decision">
+Later changes built on the weaver. The loaded classes are retransformed in one call instead of
+one per class. On Java 9+ the module calls are made directly by a class compiled for Java 9
+instead of through reflection. Classes are chosen by name before their hierarchy is read. Allowed
+answers for `MessageDigest.getInstance`, `Mac.init` and `SecureRandom.getInstance` are remembered
+until a provider changes. Refusals and audited answers are still decided, and reported, every
+time.
+</Aside>
+
+## Alternatives considered
+
+- **Keep Byte Buddy and tune it:** the matching cost could be cut (#51), but the fixed cost
+  can't be configured away.
+
+## Related
+
+- [0034: interception at choke points](/docs/decisions/0034-java-interception-and-keys/)
+- [0036: coverage proof](/docs/decisions/0036-java-coverage-proof/)

@@ -1,0 +1,51 @@
+---
+title: '0037: lexcipher-java repository governance and first pre-release'
+description: 'Branch rules, supply-chain checks, and why the engine was published before the agent existed.'
+sidebar:
+  order: 37
+  label: '0037 · Repository governance'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04
+
+## Context
+
+The lexcipher-java repository was pushed before the agent existed, so that CI and the
+supply-chain checks would run from the first commit.
+
+## Decision
+
+1. **The same controls as lexcipher-openssl.**
+
+   | Area | Control |
+   |---|---|
+   | `main` branch | no deletion or force-push, linear history, pull request required (squash only), `ci-ok` check required |
+   | Code scanning | CodeQL default setup |
+   | Secrets | secret scanning with push protection |
+   | Dependencies | dependency graph, Dependabot alerts, `cargo-deny`, dependency review |
+   | Project health | OpenSSF Scorecard |
+   | Workflows | every action pinned by commit SHA |
+   | Review | CODEOWNERS |
+
+2. **Commits and releases are made under the maintainers' own identities.**
+3. **v0.1.0-alpha.1 is a GitHub pre-release** with the decision engine and its tests only, and it
+   says so plainly. No installable artefact until the agent exists.
+4. **A false-positive scanner finding is fixed in the code** when the code can be made clearer,
+   not dismissed. Example: PBKDF2 facts became an `Option` instead of the sentinel `-1`.
+
+## Consequences
+
+- The remaining Scorecard items (Maintained, Code-Review, CII Best Practices) need time, reviews
+  or a manual registration. They are open on lexcipher-openssl too.
+
+## Alternatives considered
+
+- **Wait for the agent before publishing:** CI and the supply-chain checks would have started
+  late.
+
+## Related
+
+- [0031: published as lexcipher](/docs/decisions/0031-rename-lexcipher-and-org/)
+- [0032: lexcipher-java](/docs/decisions/0032-lexcipher-java-separate-component/)

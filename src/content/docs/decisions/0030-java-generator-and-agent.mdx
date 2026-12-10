@@ -1,0 +1,67 @@
+---
+title: '0030: Java through a generator and an agent, not a JCA provider'
+description: 'The first plan for Java: a java.security generator in the CLI and an agent in the monorepo. Superseded by 0032.'
+sidebar:
+  order: 30
+  label: '0030 · First Java plan'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+
+<Badge text="Superseded" variant="caution" /> &nbsp; Decided 2026-12-03 · Superseded by [0032](/docs/decisions/0032-lexcipher-java-separate-component/)
+
+<Aside type="caution" title="Superseded">
+The JCA-provider reasoning and the two layers still hold. Where the code lives, and the Java
+policy parser, were replaced by [0032](/docs/decisions/0032-lexcipher-java-separate-component/)
+and [0033](/docs/decisions/0033-java-engine-rust-jni/). The agent itself no longer uses
+Byte Buddy ([0038](/docs/decisions/0038-java-agent-asm-weaver/)).
+</Aside>
+
+## Context
+
+Java's cryptography doesn't go through OpenSSL, so the provider can't see it. The target was
+every JVM from Java 8 to the latest release.
+
+The key fact: **a JCA provider can't deny an algorithm.** Even placed first, a provider that
+doesn't offer an algorithm only makes the JCA fall through to the next provider, and an
+application that names a provider explicitly skips it entirely.
+
+## Decision
+
+1. **Layer 1, configuration, in the CLI.** `gen java` would produce a `java.security` override
+   and JVM options (`jdk.tls.*`, `jdk.certpath.*`, `keystore.pkcs12.*`), aware of the
+   differences between Java 8 and 25+. Delivered through `JAVA_TOOL_OPTIONS` (systemd
+   `DefaultEnvironment` or an image `ENV`), installed by `apply`, with `check java` for audit
+   evidence.
+2. **Layer 2, run time, a Java agent.** `lexcipher-agent.jar`, compiled with `--release 8`,
+   with Byte Buddy shaded in. It reads and verifies the same signed `policy.bin`, applies the
+   Layer 1 properties and hooks the JCA API: `MessageDigest`, `Cipher`, `Signature`,
+   `KeyPairGenerator`, `KeyAgreement`, `Mac`, `SecretKeyFactory` and `SSLParameters`. It
+   denies with the exception types each API already declares, and supports `audit` and
+   `enforce` like the provider.
+3. **No JCA policy provider, and no crypto implementation of lexcipher's own** (the principle of
+   ADR 0001).
+4. **Code location.** The generator in the CLI crate; the agent in the same monorepo, sharing
+   golden `policy.bin` test vectors with the format crate.
+
+## Consequences
+
+- One YAML profile governs OpenSSL processes and JVMs alike.
+- New work: a Java `policy.bin` parser with parity tests; an audit stream endpoint, because Java
+  has no Unix datagram sockets; a Java test matrix (EL10 plus Temurin 8, 11, 17, 21 and 25).
+- Residual risks: the Bouncy Castle lightweight API, JVMs started without the agent, and GraalVM
+  native images.
+
+## Alternatives considered
+
+- **A JCA filter provider:** can't deny. Making it the *only* provider breaks JSSE, SunPKCS11
+  and applications that name a provider.
+- **`java.security` only:** doesn't cover `Cipher`, `MessageDigest` or key generation in
+  application code, and applications can override it at run time. It stays as Layer 1.
+- **A separate repository for the agent:** at the time, rejected for fear of format version
+  skew. [0032](/docs/decisions/0032-lexcipher-java-separate-component/) reversed this.
+
+## Related
+
+- [0032: lexcipher-java as a separate component](/docs/decisions/0032-lexcipher-java-separate-component/)
+- [0034: interception at choke points](/docs/decisions/0034-java-interception-and-keys/)

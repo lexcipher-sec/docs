@@ -1,0 +1,112 @@
+---
+title: '0028: lexcipherctl gen, apply and rollback, and lexcipher-auditd'
+description: 'How a signed policy reaches a host safely: generated configs, staged checks, monotonic epochs, automatic rollback, and the audit collector.'
+sidebar:
+  order: 28
+  label: '0028 · gen, apply, auditd'
+---
+
+import { Badge, Aside, Steps } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Implements ADR 0014 (anti-rollback), ADR 0015 (EL crypto-policies) and the audit telemetry design
+
+## Context
+
+Compiling and signing a policy is half the job. It also has to be installed on a host without
+ever leaving the host half-configured, without going backwards to an older policy, and with a
+way back if the new one is wrong. Classic TLS signature algorithms also needed enforcing:
+libssl decides those itself, below the provider.
+
+## Decision
+
+### Generators: `lexcipherctl gen <target> <profile.yaml>`
+
+| Target | Written to | Content |
+|---|---|---|
+| `el-dropin` | `/etc/pki/tls/openssl.d/lexcipher.conf` | Activates lexcipher and the guard, sets `[default_sect] activate = 0`, `default_properties`, and `pkcs11-module-block-operations = digest` ([0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/)). Relies on EL's `openssl.cnf` including `openssl.d` *after* its own provider sections, so later keys win. |
+| `pmod` | `/etc/crypto-policies/policies/modules/LEXCIPHER.pmod` | `protocol@TLS`, `group@TLS`, `sign@TLS`, `cipher@TLS`, `mac@TLS`, `key_exchange@TLS` from the profile's `tls:` section. Scoped to TLS, so SSH, IKE and Kerberos keep the base policy. Unknown names are errors. |
+| `openssl-cnf` | non-EL hosts, staging | A complete config, including libssl's `system_default` (`MinProtocol`, `CipherString`, `Ciphersuites`, `Groups`, `SignatureAlgorithms`). |
+
+With these, libssl itself enforces the classic TLS signature algorithms. Tested with a P-521
+certificate: its `ecdsa_secp521r1_sha512` is refused when not listed and accepted when listed.
+
+### `lexcipherctl apply <profile.yaml> --policy <signed.bin>`
+
+<Steps>
+
+1. **Match.** The signed binary must match the YAML: profile id, epoch and backend. Unsigned
+   policies are refused unless `--allow-unsigned` is given (development hosts only).
+
+2. **Epochs only go up.** The same epoch with the same bytes is a no-op. A lower epoch is
+   refused.
+
+3. **Stage.** The policy and config are written to `/etc/lexcipher/staging/`. The provider reads
+   the staged file through the config parameter `policy = …`, which it accepts **only below
+   `/etc/lexcipher/`**. `openssl dgst -sha256 -propquery provider=lexcipher` and `openssl rand`
+   must succeed with the staged files, or nothing is installed.
+
+4. **Install.** Every managed file is saved as `*.prev`, then written as temp file → fsync →
+   rename. On EL, `update-crypto-policies --set <current base>:LEXCIPHER` follows.
+
+5. **Check again** with the *system* config. If that fails, the host is rolled back
+   automatically.
+
+</Steps>
+
+`lexcipherctl rollback` swaps every managed file with its `.prev`. It works even when the
+installed policy is corrupt, and it is logged. `lexcipherctl status` shows what is installed.
+
+```console
+# lexcipherctl apply profile.yaml --policy policy.bin
+# lexcipherctl status
+# lexcipherctl rollback
+```
+
+### `lexcipher-auditd`
+
+- Binds `/run/lexcipher/audit.sock` (mode 0666, since every process that uses OpenSSL must be
+  able to report) with `SO_PASSCRED`. Each event gets the kernel-verified `peer_pid` and
+  `peer_uid`. A self-reported pid that differs is flagged.
+- Writes JSON lines to stdout for journald, an optional hash-chained log
+  (`SHA-384(prev ‖ record)`, checked by `lexcipher-auditd verify`, which detects modified,
+  removed or reordered records), and Prometheus textfile metrics. A systemd unit ships in
+  `packaging/`.
+- The provider sends a `loaded` event once per process.
+- Events are small JSON objects, not the binary struct first planned. That is simpler to
+  evolve. The collector counts any datagram that isn't version 1 as `malformed`.
+
+## Consequences
+
+The EL10 container test (`tests/integration/apply.sh`, as root, on a real `/etc`) checks:
+
+- the system `openssl` uses lexcipher after apply, and `default` is inactive;
+- MD5 and RSA-2048 key generation are denied;
+- crypto-policies is at `DEFAULT:LEXCIPHER`, and TLS signature algorithms are filtered;
+- re-applying the same policy is a no-op, epoch 2 applies, a downgrade is refused, a mismatch
+  is refused;
+- rollback works;
+- a policy signed by an untrusted key is rejected by the staged check, with the system left
+  untouched;
+- a corrupted installed policy means no crypto at all, and rollback restores it.
+
+The profile tests now run with the *generated* `openssl.cnf` on every platform.
+
+Not done yet: a break-glass procedure (ADR 0014 leaves it open), signing the head of the audit
+log with a host key, and generators for non-EL hosts' sshd and `java.security`.
+
+<Aside title="Why not an environment variable for staging?">
+A `LEXCIPHER_POLICY_PATH` variable would let any process environment point the provider at a
+different policy. A root-owned config value restricted to one directory can't be redirected
+that way.
+</Aside>
+
+## Alternatives considered
+
+- **Edit `/etc/pki/tls/openssl.cnf` directly:** package updates overwrite it, and it fights
+  crypto-policies (ADR 0015).
+- **An environment variable for the staged policy:** see above.
+
+## Related
+
+- [0020: prefixed backend values](/docs/decisions/0020-provider-config-values/)
+- [0025: policy signing](/docs/decisions/0025-policy-signing-ecdsa-p384/)

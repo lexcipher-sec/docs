@@ -1,0 +1,57 @@
+---
+title: '0021: Test matrix in Wolfi containers, OpenSSL 4.x as an experimental tier'
+description: 'Why lexcipher-openssl is tested on EL10 with OpenSSL 3.5 plus Wolfi containers with 3.6 and 4.0.'
+sidebar:
+  order: 21
+  label: '0021 · Test matrix'
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-02 · Amends ADR 0012 (target platforms)
+
+## Context
+
+Tests had to run on more than the developer's own EL10 machine. They also had to be
+reproducible and cover the OpenSSL lines that are current, not only the one EL10 ships.
+
+Chainguard's Wolfi distribution publishes separate `openssl-3.6` and `openssl-4.0` packages
+(the plain `openssl` package is 4.0) and a recent Rust toolchain. It doesn't publish a public
+FIPS provider package.
+
+## Decision
+
+The same test suite runs in three places:
+
+| Where | OpenSSL | Backends tested |
+|---|---|---|
+| EL10 (tier 1) | 3.5.x | `default`, `fips` |
+| Wolfi container | 3.6.x | `default` |
+| Wolfi container (experimental) | 4.0.x | `default` |
+
+- `tests/containers/wolfi/Containerfile` builds on `cgr.dev/chainguard/wolfi-base`, with a
+  build argument that picks the OpenSSL line. `tests/containers/run.sh` runs the suite in it.
+- The source is mounted read-only. The build output and the cargo cache live in a named volume
+  per OpenSSL line, so the lines never share build artefacts.
+- The provider only accepts a run-time libcrypto whose **major** version equals the major of
+  the headers it was compiled against, and that major must be 3 or 4.
+- The `fips` backend stays tested on EL10 until a FIPS-capable container image is available.
+
+## Consequences
+
+- Testing on OpenSSL 3.6 found a real gap at once: the `base` provider started exporting MD5
+  and SHA-1 (see [0022](/docs/decisions/0022-null-guard-and-encoder-export/)). EL10 alone would
+  have hidden it.
+- OpenSSL 4.x is built and tested, but it isn't supported for production use until a later
+  decision promotes it.
+
+## Alternatives considered
+
+- **Test only on the EL10 host**: misses behaviour changes in newer OpenSSL lines.
+- **Distroless or Alpine images**: they ship older OpenSSL lines. Wolfi tracks upstream most
+  closely.
+
+## Related
+
+- [0022: the null guard](/docs/decisions/0022-null-guard-and-encoder-export/)
+- [0029: CI build jobs on EL10](/docs/decisions/0029-rename-bawwab-and-ci-on-el10/)

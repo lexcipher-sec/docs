@@ -1,0 +1,76 @@
+---
+title: '0036: Algorithm coverage is proven in CI from the real JDKs and Bouncy Castle'
+description: 'Every JCA service of every supported JDK and every Bouncy Castle name is run through the engine in CI; nothing is trusted until reviewed.'
+sidebar:
+  order: 36
+  label: '0036 · Coverage proof'
+---
+
+import { Badge, Aside, Steps } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04
+
+## Context
+
+The aim is to be certain that no algorithm slips through. A test list picked by hand only proves
+what someone thought of. And the JDKs move under it: in 2026, updates to Temurin 17 and 21 even
+back-ported ML-DSA and ML-KEM.
+
+## Decision
+
+<Steps>
+
+1. **Inventory from the source.** `tools/inventory/run.sh` dumps into `tests/inventory/`, sorted
+   byte by byte:
+   - every JCA service of Temurin 8, 11, 17, 21, 25 and 26 (`jca.tsv`);
+   - every Bouncy Castle primitive name (`bcprim.tsv`) and constraint report (`bccheck.tsv`),
+     from both the `jdk18on` and `jdk15to18` jars of a pinned version.
+
+   The Bouncy Castle jars are verified against pinned SHA-256 hashes, with a Maven Central mirror
+   as a fallback.
+
+2. **Coverage gate.** `native/tests/coverage.rs` runs every name through the engine under a probe
+   policy (everything in the registry = `audit`, default = `deny`). Each name must either map
+   onto the registry, or match a reviewed family in `tests/inventory/unmapped.txt` with a reason.
+   A pattern in that file that no longer matches anything fails too, so the file can't go stale.
+
+3. **Composition and robustness.** `native/tests/composition.rs` checks that every part can deny
+   ([0035](/docs/decisions/0035-java-name-mapping-by-parts/)) and that no inventoried name
+   panics under any operation. A libFuzzer target (`fuzz/`) runs weekly and on change.
+
+4. **Drift.** CI regenerates the inventory weekly and fails if it differs from the committed one.
+   A new JDK or Bouncy Castle release must be reviewed before it is trusted.
+
+</Steps>
+
+```text title="tests/inventory/unmapped.txt (excerpt)"
+# Format: one case-insensitive glob per line, matched against "<source> <type> <name>" from
+# target/coverage-report.tsv ("*" = any text). Text after "#" is the reason.
+*GOST*            # Russian GOST 28147 / R 34.10 / R 34.11 / R 34.12 (an OpenSSL engine, not the registry)
+*DSTU*            # Ukrainian DSTU 4145 / 7564 / 7624
+```
+
+These families have no entry in the registry, so they resolve through the class default and
+then `default_action`: a deny-by-default policy blocks them. Nothing in the file is silently
+allowed.
+
+## Consequences
+
+- Adding a Bouncy Castle version means adding its two jar hashes to `run.sh`.
+- `unmapped.txt` is security-relevant. CODEOWNERS requires both maintainers to review changes
+  to it.
+
+<Aside title="What the gate guarantees">
+Every name a supported JDK or the pinned Bouncy Castle can produce has been decided on purpose:
+either mapped onto the registry, or put in a reviewed family that falls to the policy's
+defaults. A new name fails CI until someone looks at it.
+</Aside>
+
+## Alternatives considered
+
+- **Static lists in tests:** they go stale silently.
+
+## Related
+
+- [0034: interception](/docs/decisions/0034-java-interception-and-keys/)
+- [0035: name mapping by parts](/docs/decisions/0035-java-name-mapping-by-parts/)

@@ -1,0 +1,111 @@
+---
+title: '0034: Java interception at choke points; keys checked on the real key'
+description: 'Which JVM methods the agent hooks, why JDK-internal callers are exempt, and why key sizes are checked on the generated key.'
+sidebar:
+  order: 34
+  label: '0034 · Interception and keys'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-04 · Implemented in lexcipher-java 0.1.0-alpha.2 · Agent mechanics amended by [0038](/docs/decisions/0038-java-agent-asm-weaver/)
+
+## Context
+
+A prototype answered three questions before this decision:
+
+- which hooks are needed so that **no** path to an algorithm slips (a bypass suite, with zero
+  slips as the bar);
+- what breaks the JVM itself;
+- what a real application does. Keycloak was the test application.
+
+## Decision
+
+### 1. Hook choke points, not API surfaces
+
+- **JCA:** `Provider$Service.newInstance` and the static `getInstance(String, …)` of
+  `MessageDigest`, `Cipher`, `Signature`, `Mac`, `KeyAgreement`, `KeyPairGenerator`,
+  `KeyGenerator`, `SecretKeyFactory`, `KEM` and `KDF`; and the constructors of SPI subclasses,
+  using a class → algorithm map built from `Provider.getServices()`.
+- **Keying:** `Cipher.init`, `Signature.initSign` / `initVerify`, `Mac.init`,
+  `KeyAgreement.init`, `SecretKeyFactory.generateSecret(PBEKeySpec)`,
+  `KeyPairGenerator.initialize` / `generateKeyPair`.
+- **Bouncy Castle**, in any package, shaded copies included: observe
+  `CryptoServicesRegistrar.checkConstraints` *without installing a constraint*, so
+  `setServicesConstraints(null)` can't remove lexcipher; plus generic hooks on every class in
+  `crypto.digests`, `crypto.engines` and `crypto.macs`.
+
+### 2. Agent mechanics
+
+The agent is appended to the bootstrap class path. On Java 9+, boot-layer modules are made to
+read the agent. JCA classes are loaded before install, and loaded classes are retransformed.
+The hooks were first added with Byte Buddy (shaded, advice arguments typed `Object`);
+[0038](/docs/decisions/0038-java-agent-asm-weaver/) replaced it with ASM.
+
+### 3. JDK-internal callers are exempt
+
+If the first frame outside the JCA machinery is in `sun.`, `com.sun.`, `jdk.` or
+`java.util.jar.`, the call is the JDK's own. TLS, `SecureRandom` and JAR verification therefore
+keep working, even under a deny-all policy. Bouncy Castle's static initialiser tables are
+tolerated, and Bouncy Castle registering itself as a provider is denied silently, without an
+event.
+
+### 4. Aliases and OIDs are made canonical in the agent
+
+An alias becomes the provider's service name. An OID-named service becomes its named sibling
+with the same implementation class or, failing that, a name derived from the class
+(`Camellia$CBC128` → `CAMELLIA_128/CBC`).
+
+### 5. Key sizes and curves are checked on the generated key
+
+Bouncy Castle's JCA generators run a default RSA-2048 `initialize` in their constructor, so the
+request alone can't be trusted. The check runs on the key pair that comes out. Curves are
+identified by OID, group order or name.
+
+### 6. RSA upgrade mode, on by default
+
+A request below the policy minimum is raised to the minimum, for both the JCA and Bouncy
+Castle. To turn it off:
+
+```console
+$ java -Dlexcipher.rsa.upgrade=false -javaagent:lexcipher-agent.jar -jar app.jar
+```
+
+### 7. Layer 1 at `premain`
+
+Append to `jdk.tls.disabledAlgorithms` and `jdk.certpath.disabledAlgorithms`; set
+`jdk.tls.namedGroups`, the signature schemes, `jdk.tls.client.protocols` and
+`jdk.security.defaultKeySize`. **Don't** set `jdk.crypto.disabledAlgorithms`: it has side effects
+on the JDK itself.
+
+### 8. Roll out in `audit` mode first
+
+Keycloak uses MD5 and SHA-1 for non-security checksums, RSA-2048 realm keys and Argon2
+(BLAKE2b). Starting in `enforce` would break it on day one.
+
+<Aside title="Audit first, then enforce">
+Run a new policy in `audit` mode, read the events, fix or accept what they show, and only then
+switch to `enforce`.
+</Aside>
+
+## Consequences
+
+- Measured cost at the time: 0.4–0.75 s of start-up and about +0.9 µs per `Cipher` call.
+  Bouncy Castle reflection must be cached (the prototype added 4 µs per engine `init`).
+  [0038](/docs/decisions/0038-java-agent-asm-weaver/) later cut the start-up cost.
+- Integration tests must cover Java 8 to 26, the bypass suite, fail-closed behaviour and a real
+  application.
+
+## Alternatives considered
+
+- **Hook only the public JCA API:** misses lazy provider selection, SPI reflection and Bouncy
+  Castle's lightweight API.
+- **Install a Bouncy Castle `CryptoServicesConstraints`:** an application can remove it.
+- **Reject small RSA requests outright:** breaks old code that could simply be upgraded.
+
+## Related
+
+- [0033: the Rust engine](/docs/decisions/0033-java-engine-rust-jni/)
+- [0035: name mapping by parts](/docs/decisions/0035-java-name-mapping-by-parts/)
+- [0036: coverage proof](/docs/decisions/0036-java-coverage-proof/)
+- [0038: the ASM weaver](/docs/decisions/0038-java-agent-asm-weaver/)

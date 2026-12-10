@@ -1,0 +1,53 @@
+---
+/** ADR 0035: a Java name is split into every registry entry it uses; every part can deny; the strictest answer wins. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 360" xml:space="preserve" role="img" aria-label="The Bouncy Castle name DSTU7624-512GMAC is split into two parts: the MAC GMAC, which is in the registry and allowed, and the cipher DSTU7624-512, which is not in the registry and resolves through the class default to deny. The strictest result, deny, wins.">
+    <defs>
+      <filter id="d2n-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="d2n-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="d2n-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+      <marker id="d2n-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+      <marker id="d2n-aha" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B45309" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .d2n-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .d2n-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .d2n-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; white-space: pre; }
+      .d2n-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .d2n-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+    <text x="20" y="30" class="d2n-lbl">ONE NAME</text>
+    <text x="370" y="30" class="d2n-lbl">EVERY PART IT USES</text>
+    <text x="740" y="30" class="d2n-lbl">EACH PART</text>
+    <text x="880" y="30" class="d2n-lbl">THE NAME</text>
+    <g filter="url(#d2n-rough)">
+      <rect class="d2n-box" x="20" y="130" width="260" height="84" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="d2n-box" x="370" y="50" width="330" height="80" rx="10"></rect>
+      <rect class="d2n-box" x="370" y="200" width="330" height="96" rx="10"></rect>
+      <path class="d2n-ln" d="M280 158 C320 158 330 92 368 90" marker-end="url(#d2n-ah)"></path>
+      <path class="d2n-ln" d="M280 188 C320 188 330 246 368 248" marker-end="url(#d2n-ah)"></path>
+      <path class="d2n-ln" d="M700 90 L738 90" marker-end="url(#d2n-ah)"></path>
+      <path class="d2n-ln" d="M700 248 L738 248" marker-end="url(#d2n-ah)"></path>
+      <rect x="740" y="66" width="96" height="48" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="740" y="224" width="96" height="48" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <rect class="d2n-box" x="880" y="128" width="200" height="92" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="d2n-ln" d="M836 90 C862 90 862 150 878 156" marker-end="url(#d2n-ah)"></path>
+      <path class="d2n-ln" d="M836 248 C862 248 862 196 878 190" marker-end="url(#d2n-ah)"></path>
+    </g>
+    <text x="150" y="166" class="d2n-t" text-anchor="middle" font-weight="700">DSTU7624-512GMAC</text>
+    <text x="150" y="192" class="d2n-ts" text-anchor="middle">a Bouncy Castle MAC</text>
+    <text x="390" y="84" class="d2n-t" font-weight="700">mac     GMAC</text>
+    <text x="390" y="108" class="d2n-ts">in the registry</text>
+    <text x="390" y="232" class="d2n-t" font-weight="700">cipher  DSTU7624-512</text>
+    <text x="390" y="256" class="d2n-ts">not in the registry →</text>
+    <text x="390" y="278" class="d2n-ts">class default + default_action</text>
+    <text x="788" y="95" class="d2n-t" text-anchor="middle" font-weight="700" style="fill:#047857">allow</text>
+    <text x="788" y="253" class="d2n-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">deny</text>
+    <text x="980" y="164" class="d2n-t" text-anchor="middle" font-weight="700">strictest</text>
+    <text x="980" y="192" class="d2n-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">→ deny</text>
+    <text x="20" y="330" class="d2n-ts" style="fill:#B3261E">before: decided by GMAC alone. now: every part can deny, and an unknown part never passes silently.</text>
+  </svg>
+  <figcaption>The example assumes a profile whose cipher class default is deny.</figcaption>
+</figure>

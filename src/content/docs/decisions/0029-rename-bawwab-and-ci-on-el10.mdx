@@ -1,0 +1,88 @@
+---
+title: '0029: The first rename, and CI build jobs on EL10'
+description: 'Why the working name cpol was replaced, and why the CI build runs in an AlmaLinux 10 container.'
+sidebar:
+  order: 29
+  label: '0029 · First rename, CI on EL10'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-03 · Names later replaced by [0031](/docs/decisions/0031-rename-lexcipher-and-org/)
+
+<Aside title="Names on this page">
+This decision renamed the project from its working name `cpol` to **Bawwab** (بوّاب,
+"gatekeeper"). [0031](/docs/decisions/0031-rename-lexcipher-and-org/) then published it as
+**lexcipher**. The CI part of this decision still holds under the current names.
+</Aside>
+
+## Context
+
+The working name `cpol` was generic and unbranded, and the project was about to move to its own
+GitHub repository. Two candidate names were checked:
+
+- **Haris** (حارس, "guard") collided with an existing cybersecurity product in the same
+  market.
+- **Bawwab** (بوّاب, "gatekeeper") had no collision in a web search, and its crate names were
+  free on crates.io.
+
+No formal trademark search was done at this stage.
+
+The first push to GitHub also failed CI, for two reasons unrelated to the name:
+
+- `ubuntu-24.04` ships OpenSSL 3.0 headers, which lack `OSSL_CAPABILITY_TLS_SIGALG_*`
+  (OpenSSL 3.4 and later).
+- `docker build` looks for a `Dockerfile`, but the project's files are named `Containerfile`.
+
+## Decision
+
+1. **Name.** Everything was renamed at once: crates, binaries, the provider name and property,
+   environment variables, paths, metrics and docs. Nothing had been deployed, so there was no
+   compatibility shim.
+
+   | Working name | Bawwab name | Published name today |
+   |---|---|---|
+   | `cpol-provider`, `cpol-format`, `cpol-ossl-sys` | `bawwab-*` | `lexcipher-provider`, `lexcipher-format`, `lexcipher-ossl-sys` |
+   | `cpolc` | `bawwabctl` | `lexcipherctl` |
+   | `cpol-auditd` | `bawwab-auditd` | `lexcipher-auditd` |
+   | provider `cpol` / `cpol-inner` | `bawwab` / `bawwab-inner` | `lexcipher` / `lexcipher-inner` |
+   | `CPOL_*` environment | `BAWWAB_*` | `LEXCIPHER_*` |
+   | `/run/cpol/`, `CPOL.pmod` | `/run/bawwab/`, `BAWWAB.pmod` | `/run/lexcipher/`, `LEXCIPHER.pmod` |
+   | `policy.bin` magic `CPOL` | `BWAB` | `LXCP` |
+
+2. **CI.** The `lint-unit` and `release-artifact` jobs run in an `almalinux:10` container,
+   which has OpenSSL 3.5. That is the oldest supported version (ADR 0012), so the build
+   catches any use of an API newer than the floor. OpenSSL 3.6 and 4.0 stay covered by the
+   Wolfi container jobs ([0021](/docs/decisions/0021-test-matrix-wolfi-containers/)).
+   - `tests/containers/run.sh` passes `-f Containerfile`, so it works with docker as well as
+     podman.
+   - `LEXCIPHER_TRUST_ANCHORS` is set at run time from `$GITHUB_WORKSPACE`. Inside a job
+     container, `${{ github.workspace }}` gives the *host* path, not the path in the
+     container.
+
+   ```yaml
+   lint-unit:
+     runs-on: ubuntu-24.04
+     container: almalinux:10@sha256:…
+     steps:
+       - run: echo "LEXCIPHER_TRUST_ANCHORS=$GITHUB_WORKSPACE/tests/keys/TEST-ONLY-anchors.hex" >> "$GITHUB_ENV"
+   ```
+
+## Consequences
+
+- A `policy.bin` with an older magic is rejected with "bad magic" and must be rebuilt.
+- Every suite gave the same results after the rename as before it, on the host, in the Wolfi
+  containers and in EL10 (FIPS, pkcs11, memcheck, apply). The CI build jobs were also
+  reproduced in a clean `almalinux:10`.
+
+## Alternatives considered
+
+- **Haris:** loses because of the collision in the same market.
+- **Raqib, Muhtasib:** good meanings, but noisier search results (Raqib), or harder to
+  pronounce with an unwanted connotation (Muhtasib).
+- **Keep `cpol`:** generic, a weak identity.
+- **Build on Wolfi in CI:** it would build against 3.6 headers, above the 3.5 floor.
+
+## Related
+
+- [0031: published as lexcipher](/docs/decisions/0031-rename-lexcipher-and-org/)
