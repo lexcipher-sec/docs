@@ -13,6 +13,10 @@ import GuardPaths from '../../../components/diagrams/openssl/GuardPaths.astro';
 The provider sees everything that goes through providers. `liblexcipher_guard.so` covers what does not: OpenSSL's old low-level APIs, and the tricks that would make a process load `default` or ignore the lexcipher configuration. It is preloaded into every process and judges with the same `policy.bin`.
 </DeebSays>
 
+<Aside type="caution" title="The global preload is being replaced">
+Preloading the guard into every process through `/etc/ld.so.preload` is being replaced by a read-only `lexcipherctl scan` and per-program actions (block with fapolicyd, guard one systemd unit, relink, or audit). See [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). Until it ships, this page describes the current guard.
+</Aside>
+
 ## Why it exists
 
 OpenSSL 3 still implements its deprecated low-level APIs inside libcrypto, **outside every provider**: `MD5_Init`, `HMAC_Init_ex` with a short key, `AES_set_encrypt_key(…, 128, …)` or `RSA_generate_key_ex(…, 2048, …)` work even under a deny policy, and under the stock FIPS provider too. Any program can also load the `default` provider itself, set `OPENSSL_CONF=/dev/null`, or create a private library context that falls back to `default`.
