@@ -16,7 +16,7 @@ Applications keep calling OpenSSL exactly as they do today. lexcipher loads as a
 
 <Badge text="pre-release 0.x" variant="caution" /> <Badge text="OpenSSL 3.5 · 3.6 · 4.0" variant="note" /> <Badge text="Rust 1.88+" variant="note" /> <Badge text="Apache-2.0" variant="note" />
 
-lexcipher-openssl is an [OpenSSL 3 provider](https://docs.openssl.org/3.5/man7/provider/) plus three small tools. It reads one `policy.bin` (compiled and signed by `lexcipherctl` from a YAML policy, see [Policy](/docs/policy/)) and enforces it in **every** process that uses OpenSSL on the host: web servers, `curl`, Python, Node, Go with cgo, the `openssl` command, and anything else linked against `libcrypto`.
+lexcipher-openssl is an [OpenSSL 3 provider](https://docs.openssl.org/3.5/man7/provider/) plus three small tools. It reads one `policy.bin` (compiled and signed by `lexcipherctl` from a YAML policy, see [Writing a policy](/docs/policy/writing-a-policy/) and [Compiling and signing](/docs/policy/compiling-and-signing/)) and enforces it in **every** process that uses OpenSSL on the host: web servers, `curl`, Python, Node, Go with cgo, the `openssl` command, and anything else linked against `libcrypto`.
 
 <InnerContext />
 
@@ -31,7 +31,7 @@ lexcipher-openssl is an [OpenSSL 3 provider](https://docs.openssl.org/3.5/man7/p
 | X.509 chains | Digests used to sign certificates in a verified chain (`x509.chain_signature`) | Enforced by `lexcipher-guard` at `X509_verify_cert` |
 | PKCS#11 token keys | The same operation rules for keys held in an HSM or token | A second load, `lexcipher-pkcs11`, wraps pkcs11-provider |
 
-Every rule is either `enforce` (refuse) or `audit` (allow and record). Each decision can be sent to `lexcipher-auditd`.
+Every rule is either `enforce` (refuse) or `audit` (allow and record); the [Rules reference](/docs/policy/rules-reference/) lists them all. Each decision can be sent to `lexcipher-auditd`. The same `policy.bin` is enforced inside the JVM by [lexcipher-java](/docs/java/), and every row of this table has an integration test ([What the tests cover](/docs/testing/what-is-tested/#lexcipher-openssl)).
 
 ## What it ships
 
@@ -46,7 +46,7 @@ Every rule is either `enforce` (refuse) or `audit` (allow and record). Each deci
 
 ## Fail closed
 
-If the policy is missing, unsigned, expired, corrupted, older than the installed one, or does not match the loaded backend, the provider **refuses to load**. The generated configuration always activates a second, empty guard provider next to it, so OpenSSL cannot quietly fall back to `default`: the process gets no cryptography at all rather than unchecked cryptography. See [Fail closed and errors](/docs/openssl/fail-closed/).
+If the policy is missing, unsigned, expired, corrupted, older than the installed one ([anti-rollback and expiry](/docs/policy/anti-rollback-and-expiry/)), or does not match the loaded backend, the provider **refuses to load**. The generated configuration always activates a second, empty guard provider next to it, so OpenSSL cannot quietly fall back to `default`: the process gets no cryptography at all rather than unchecked cryptography. See [Fail closed and errors](/docs/openssl/fail-closed/).
 
 ## Read on
 

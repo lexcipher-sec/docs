@@ -14,9 +14,11 @@ The provider only reads a regular, root-owned, not writable `policy.bin`, opened
 
 The provider's loader opens `/etc/lexcipher/policy.bin` with `O_NOFOLLOW` and requires, on the open file: a **regular file**, **owned by root (uid 0)**, **not group- or world-writable**. These checks do not depend on the user the process runs as, so they work for non-root Pods and arbitrary UIDs, but they do refuse some Kubernetes volume layouts.
 
+The Java agent reads the same file with the same checks; see [lexcipher-java in containers](/docs/java/containers/). General delivery is in [Delivering a policy](/docs/policy/delivery/#in-containers).
+
 ## What passes and what does not
 
-`tests/k8s/run.sh` checks every case below in CI on a kind cluster, with a non-root Pod (uid 1001), a release-mode loader and `lexcipherctl check-load`:
+`tests/k8s/run.sh` checks every case below in CI ([Kubernetes delivery](/docs/testing/what-is-tested/#kubernetes-delivery)) on a kind cluster, with a non-root Pod (uid 1001), a release-mode loader and `lexcipherctl check-load`:
 
 | # | Delivery | Result | Why |
 |---|---|---|---|
@@ -85,7 +87,7 @@ Kubernetes does not refresh a `subPath` mount when the ConfigMap or Secret chang
    /etc/lexcipher/policy.bin: OK (profile example-strict, epoch 4, backend default, format v4)
    ```
 
-   It writes no temporary files, so it works with `readOnlyRootFilesystem: true`.
+   It writes no temporary files, so it works with `readOnlyRootFilesystem: true`. For audit events from Pods, see [lexcipher-auditd in Kubernetes](/docs/operations/audit-events/#in-kubernetes).
 
 2. Check that the policy is enforced:
 

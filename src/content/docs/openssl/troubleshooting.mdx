@@ -21,6 +21,8 @@ openssl list -providers                 # lexcipher + guard; never default or fi
 journalctl -u lexcipher-auditd -o cat | tail   # recent decisions, including init_failed
 ```
 
+Short answers to common questions are in the [FAQ](/docs/operations/faq/); alerts that catch these problems early are in [Monitoring](/docs/operations/monitoring/).
+
 ## Every OpenSSL program fails, even SHA-256
 
 The provider refused to start, and the guard provider is keeping `default` away (fail closed). OpenSSL errors mention `inner_evp_generic_fetch:unsupported` for everything. `check-load` prints the reason; the `init_failed` audit event has it in `reason`.
@@ -45,6 +47,8 @@ To get cryptography back quickly, `sudo lexcipherctl rollback` returns to the pr
 1. Find the rule: the error message names it, `[rule rsa.sign, profile …]`, and so does the `enforce_deny` audit event.
 2. Check the policy: `lexcipherctl inspect /etc/lexcipher/policy.bin` lists every allowed, audited and denied algorithm per class and every rule with its numbers.
 3. Decide: if the use is legitimate, change the YAML, raise the epoch, rebuild and `apply`. To learn first, put the rule in `mode: audit`; the operation goes on and `audit_pass` events show who uses it.
+
+All `lexcipherctl` errors and warnings are listed in [Rules reference: errors and warnings](/docs/policy/rules-reference/#errors-and-warnings).
 
 <Aside type="note" title="Known breakages">
 `lexcipherctl validate` and `build` warn about denials known to break common software: `AES-256-CBC` (OpenSSL's TLS session-ticket encryption), `SHA1` (tools that use SHA-1 as an identifier, such as apk-tools 2.x) and `SHA2-224` (for example pip).

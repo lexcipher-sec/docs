@@ -26,6 +26,8 @@ The lexcipher module is loaded a **second time**, with `hsm = hsm:pkcs11`. This 
 - its algorithms carry `provider=lexcipher-pkcs11`, distinct from `provider=lexcipher`, so `default_properties = ?provider=lexcipher` never prefers a token algorithm for a software key (for example generating a key in the token by accident);
 - `pkcs11-module-load-behavior = early` and `pkcs11-module-block-operations = digest` are always set, whatever the configuration says.
 
+Why digests never come from the token: [decision 0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/).
+
 Raw pkcs11-provider must not be active next to it, because its token-key operations would bypass the policy. The [guard](/docs/openssl/guard/) refuses to load it (by name, module path or configuration) unless `pkcs11` is listed in `/etc/lexcipher/providers.allow`.
 
 Signature **updates** are checked, not only the final call: a token starts its PKCS#11 operation on the first update, and refusing only at the end would leave that operation active in the token session, so the next, allowed, signature with that key would fail.
@@ -72,7 +74,7 @@ Debian 13's SoftHSM crashes when pkcs11-provider finalizes it, with or without l
 
 ### Signing policies with a token key
 
-The key that signs `policy.bin` can live in a token too. Set `LEXCIPHERCTL_OPENSSL_CONF` to a configuration that loads the token, then:
+The key that signs `policy.bin` can live in a token too (see also [Signing with a key in an HSM](/docs/policy/compiling-and-signing/#signing-with-a-key-in-an-hsm)). Set `LEXCIPHERCTL_OPENSSL_CONF` to a configuration that loads the token, then:
 
 ```sh
 LEXCIPHERCTL_OPENSSL_CONF=/etc/lexcipher/signer.cnf \
@@ -103,7 +105,7 @@ Events raised for token keys carry `"prov":"lexcipher-pkcs11"`; events for softw
 
 ## Tested
 
-`tests/integration/hsm.sh <token> <suite>` runs in CI for SoftHSM, Kryoptic and NSS softokn on EL10, and for SoftHSM and NSS on Debian 13:
+`tests/integration/hsm.sh <token> <suite>` runs in CI ([the HSM grid](/docs/testing/test-matrix/#the-hsm-grid)) for SoftHSM, Kryoptic and NSS softokn on EL10, and for SoftHSM and NSS on Debian 13:
 
 | Suite | Covers |
 |---|---|

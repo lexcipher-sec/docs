@@ -26,7 +26,7 @@ lexcipherctl gen pmod        <profile.yaml>
 | `el-dropin` | `/etc/pki/tls/openssl.d/lexcipher.conf`: activates lexcipher and the guard, **deactivates** the system `default` provider, sets default properties and keeps raw pkcs11 off. TLS stays with crypto-policies | Enterprise Linux |
 | `pmod` | A crypto-policies subpolicy `LEXCIPHER.pmod`: TLS protocols, groups, signature algorithms, ciphers for every library crypto-policies drives (OpenSSL, GnuTLS, NSS, Java …) | Enterprise Linux |
 
-Every value comes from the YAML. A name the generators cannot map is an **error**, never silently dropped. `--module` defaults to `/usr/lib64/ossl-modules/lexcipher.so`. The PKCS#11 options are described in [PKCS#11 and HSMs](/docs/openssl/pkcs11/).
+Every value comes from the YAML. A name the generators cannot map is an **error**, never silently dropped. `--module` defaults to `/usr/lib64/ossl-modules/lexcipher.so`. The PKCS#11 options are described in [PKCS#11 and HSMs](/docs/openssl/pkcs11/). Why there are three generators, and why EL gets a drop-in plus a crypto-policies module instead of its own `openssl.cnf`, is [decision 0015](/docs/decisions/0015-phase1-generators-and-crypto-policies/).
 
 ## The generated openssl.cnf
 
@@ -76,12 +76,12 @@ Line by line:
 
 | Line | Why |
 |---|---|
-| `config_diagnostics = 1` | A provider that fails to initialise makes OpenSSL's initialisation fail, instead of being skipped silently ([decision 0009](/docs/decisions/)). |
+| `config_diagnostics = 1` | A provider that fails to initialise makes OpenSSL's initialisation fail, instead of being skipped silently ([decision 0009](/docs/decisions/0009-fail-closed-semantics/)). |
 | `default_properties = ?provider=lexcipher` | Prefer lexcipher's algorithms for every fetch. With `backend: fips` this is `fips=yes,?provider=lexcipher`. |
 | `[lexcipher_sect] backend = backend:…` | Which real provider lexcipher loads into its inner context. Prefixed, because a bare `default` would name OpenSSL's global `[default]` section. |
 | `[lexcipher_guard_sect] identity = null` | The **guard provider**: an active provider that offers nothing. Because one is active, libcrypto does not load `default` by itself when lexcipher refuses to start. With `backend: fips` it is `identity = base` (the FIPS module has no encoders); `fips=yes` hides base's non-FIPS digests. |
 | `MinProtocol`, `MaxProtocol` | From `tls.min_protocol` and `tls.max_protocol`. |
-| `CipherString`, `Ciphersuites` | From `tls.tls12_ciphers` and `tls.tls13_ciphersuites`. |
+| `CipherString`, `Ciphersuites` | From `tls.tls12_ciphers` and `tls.tls13_ciphersuites` (see [TLS rules](/docs/policy/rules-reference/#tls)). |
 | `Groups`, `SignatureAlgorithms` | From `tls.groups` and `tls.signature_algorithms`. When `min_openssl` is 3.3 or later, each name gets a `?` prefix: a name this OpenSSL build does not implement (for example `ffdhe3072` on OpenSSL 4.0) is skipped instead of voiding the whole list, and every TLS context with it. Names are still checked by `validate`. |
 
 There is no `policy =` line in the installed file: the provider then reads `/etc/lexcipher/policy.bin`. `--policy P` adds one, which `apply` uses for the staged copy.
@@ -92,7 +92,7 @@ TLS cipher-suite lists are enforced by this libssl configuration, not by the pro
 
 ## Provider parameters
 
-The provider reads its section of `openssl.cnf` through OpenSSL's `get_params`. These are all the keys it knows:
+The provider reads its section of `openssl.cnf` through OpenSSL's `get_params` ([decision 0020](/docs/decisions/0020-provider-config-values/)). These are all the keys it knows:
 
 | Key | Values | Meaning |
 |---|---|---|
