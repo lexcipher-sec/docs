@@ -57,15 +57,15 @@ The policy's version number, a whole number that only goes up. `lexcipherctl app
 
 ### Fail closed
 
-What happens when the policy cannot be used (missing, damaged, unsigned, expired, wrongly owned or writable): the process gets no cryptography, instead of running with no rules. In OpenSSL, the lexcipher provider refuses to initialise and the guard provider keeps `default` from loading in its place. In Java, application cryptography is refused.
+What happens when the policy cannot be used (missing, damaged, unsigned, expired, wrongly owned or writable): the process gets no cryptography, instead of running with no rules. In OpenSSL, the lexcipher provider refuses to initialise and the guard provider keeps `default` from loading in its place. In Java, application cryptography is refused. See [0009](/docs/decisions/0009-fail-closed-semantics/).
 
 ### Guard provider
 
-A provider the generated OpenSSL configuration always activates next to lexcipher. Its only job is to make sure OpenSSL never loads `default` automatically, so a failed lexcipher means no cryptography rather than unchecked cryptography. Not to be confused with `lexcipher-guard`.
+A provider the generated OpenSSL configuration always activates next to lexcipher. Its only job is to make sure OpenSSL never loads `default` automatically, so a failed lexcipher means no cryptography rather than unchecked cryptography. Not to be confused with `lexcipher-guard`. See [0022](/docs/decisions/0022-null-guard-and-encoder-export/).
 
 ### Inner library context
 
-A private `OSSL_LIB_CTX` the lexcipher provider creates and loads the backend into. Applications only see lexcipher; lexcipher forwards the calls it allows to the backend in this inner context.
+A private `OSSL_LIB_CTX` the lexcipher provider creates and loads the backend into. Applications only see lexcipher; lexcipher forwards the calls it allows to the backend in this inner context. See [0004](/docs/decisions/0004-inner-libctx-new-from-dispatch/).
 
 ### lexcipher-guard
 
@@ -85,7 +85,7 @@ The YAML file a policy is written in, and its identifier, `profile_id` (1 to 31 
 
 ### Registry
 
-The list of every algorithm lexcipher knows, by class: each has a fixed index (1 to 255 within its class), a canonical name and its aliases and OIDs. It is append-only, because the indexes are part of the signed format. `lexcipherctl registry list` prints it.
+The list of every algorithm lexcipher knows, by class: each has a fixed index (1 to 255 within its class), a canonical name and its aliases and OIDs. It is append-only, because the indexes are part of the signed format. `lexcipherctl registry list` prints it. See [0024](/docs/decisions/0024-full-openssl-coverage-registry-v2/).
 
 ### Rule
 

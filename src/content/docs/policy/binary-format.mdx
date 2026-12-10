@@ -89,5 +89,5 @@ Any failure is reported with a short reason (`bad magic (not a LEXCIPHER file)`,
 An enforcer loads only the current format of the `lexcipher-format` it was built with, so the enforcers and `lexcipherctl` are upgraded together. `lexcipherctl apply` and `status` can still read the header of an installed format 2 or 3 file, so an upgrade keeps its epoch check, and `rollback` refuses to restore a file the running enforcers cannot load.
 
 <Aside type="note" title="Why not a general-purpose format">
-JSON, CBOR or protobuf would need a parser inside every process that loads the policy. A fixed layout of about 1.6 KB needs only bounds-checked reads at known offsets after the signature is verified, and the `zerocopy` crate proves at compile time that the structures have no padding and no alignment requirement.
+JSON, CBOR or protobuf would need a parser inside every process that loads the policy. A fixed layout of about 1.6 KB needs only bounds-checked reads at known offsets after the signature is verified, and the `zerocopy` crate proves at compile time that the structures have no padding and no alignment requirement. See [0008](/docs/decisions/0008-binary-format-zerocopy/), and [0024](/docs/decisions/0024-full-openssl-coverage-registry-v2/) for the per-class registry the tables are indexed by.
 </Aside>

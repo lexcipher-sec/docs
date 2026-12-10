@@ -46,9 +46,9 @@ A policy lives in Git as YAML. `lexcipherctl` checks it, compiles it and signs i
 
 ## Why a compiled, signed file
 
-| Instead of… | lexcipher does… | Because |
-|---|---|---|
-| reading YAML inside every process | compile once, read a fixed layout | A parser in every process is attack surface, and a YAML typo could stop `sshd`. Errors belong in CI, where they are cheap. |
-| trusting whatever file is at the path | verify an ECDSA P-384 signature against anchors compiled into the enforcer | Anyone who can write a file could otherwise write rules. |
-| trusting any validly signed file | also refuse wrongly owned or writable files, lower epochs at install, and expired policies | A signature proves who issued a policy, not that it is the current one. |
-| rules built into the enforcer | rules in a separate signed file | A rule change is a new file and a restart, not a new build of the enforcers. |
+| Instead of… | lexcipher does… | Because | Record |
+|---|---|---|---|
+| reading YAML inside every process | compile once, read a fixed layout | A parser in every process is attack surface, and a YAML typo could stop `sshd`. Errors belong in CI, where they are cheap. | [0003](/docs/decisions/0003-compiled-signed-policy/) |
+| trusting whatever file is at the path | verify an ECDSA P-384 signature against anchors compiled into the enforcer | Anyone who can write a file could otherwise write rules. | [0025](/docs/decisions/0025-policy-signing-ecdsa-p384/) |
+| trusting any validly signed file | also refuse wrongly owned or writable files, lower epochs at install, and expired policies | A signature proves who issued a policy, not that it is the current one. | [0014](/docs/decisions/0014-anti-rollback-and-expiry/) |
+| rules built into the enforcer | rules in a separate signed file | A rule change is a new file and a restart, not a new build of the enforcers. | [0003](/docs/decisions/0003-compiled-signed-policy/) |

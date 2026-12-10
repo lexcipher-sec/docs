@@ -76,13 +76,13 @@ Java:    application cryptography is refused.
 
 ## Design decisions behind this
 
-| Decision | Why |
-|---|---|
-| A compiled, signed policy; no parser in the enforcers | A YAML parser inside every process enlarges its attack surface, and a typo could stop `sshd` from starting. Errors are found in CI, where they are cheap. |
-| A fixed little-endian layout | No pointers, no strings to parse: bounds-checked reads at fixed offsets, after the signature is verified. |
-| A wrapper provider in front of stock OpenSSL | OpenSSL and its FIPS module are never forked or patched. The real provider does the cryptography. |
-| ECDSA P-384 signatures, verified by the backend | Accepted by both the FIPS and the default provider, so the policy is verified by the same module that does the cryptography. |
-| Epoch plus expiry for anti-rollback | A process cannot remember the last epoch it saw; the installer refuses lower epochs, and expiry bounds how long an old policy can be replayed. |
-| Fail closed | Without a policy, a process that keeps running with no rules is worse than one that stops: the failure must be visible. |
+| Decision | Why | Record |
+|---|---|---|
+| A compiled, signed policy; no parser in the enforcers | A YAML parser inside every process enlarges its attack surface, and a typo could stop `sshd` from starting. Errors are found in CI, where they are cheap. | [0003](/docs/decisions/0003-compiled-signed-policy/), [0023](/docs/decisions/0023-yaml-profiles-serde-saphyr/) |
+| A fixed little-endian layout | No pointers, no strings to parse: bounds-checked reads at fixed offsets, after the signature is verified. | [0008](/docs/decisions/0008-binary-format-zerocopy/) |
+| A wrapper provider in front of stock OpenSSL | OpenSSL and its FIPS module are never forked or patched. The real provider does the cryptography. | [0001](/docs/decisions/0001-wrapper-provider-not-fork/), [0004](/docs/decisions/0004-inner-libctx-new-from-dispatch/) |
+| ECDSA P-384 signatures, verified by the backend | Accepted by both the FIPS and the default provider, so the policy is verified by the same module that does the cryptography. | [0007](/docs/decisions/0007-policy-signature-algorithm/), [0025](/docs/decisions/0025-policy-signing-ecdsa-p384/) |
+| Epoch plus expiry for anti-rollback | A process cannot remember the last epoch it saw; the installer refuses lower epochs, and expiry bounds how long an old policy can be replayed. | [0014](/docs/decisions/0014-anti-rollback-and-expiry/) |
+| Fail closed | Without a policy, a process that keeps running with no rules is worse than one that stops: the failure must be visible. | [0009](/docs/decisions/0009-fail-closed-semantics/), [0022](/docs/decisions/0022-null-guard-and-encoder-export/) |
 
-Each of these has a decision record in [Decisions](/docs/decisions/).
+Every decision record, with its context, the options weighed and the consequences, is in [Decisions](/docs/decisions/). Audit events use a non-blocking datagram for the reasons in [0010](/docs/decisions/0010-audit-telemetry-transport/).
