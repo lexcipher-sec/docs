@@ -1,0 +1,56 @@
+---
+title: '0003: A compiled, signed policy, with no parser in the provider'
+description: 'YAML in Git is the source of truth. lexcipherctl validates and compiles it into a fixed-layout policy.bin and signs it; the provider only does bounds-checked reads after verifying the signature.'
+sidebar:
+  order: 3
+  label: '0003 · Compiled, signed policy'
+---
+
+import OnePolicy from '../../../components/diagrams/OnePolicy.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+There were two obvious ways to give the provider its rules, and both are bad.
+
+- **Rules built into the binary.** Every change in a compliance requirement, and every temporary exception, would need a new build of the provider.
+- **A YAML (or JSON) parser inside the provider.** The parser's whole attack surface would sit inside every process on the host. Worse, a typo in a YAML file could stop `sshd` from starting, and lock everyone out of the machine.
+
+## Decision
+
+- **YAML in Git is the source of truth.**
+- **`lexcipherctl` checks and compiles it** into `policy.bin`, a file with a fixed binary layout ([0008](/docs/decisions/0008-binary-format-zerocopy/)).
+- **It's signed offline** ([0007](/docs/decisions/0007-policy-signature-algorithm/)) **and deployed atomically.**
+- **The provider never parses.** It verifies the signature, then reads fields at fixed offsets, with bounds checks.
+
+<OnePolicy />
+
+### How the provider reads the file
+
+- **The path is a compile-time constant:** `/etc/lexcipher/policy.bin`. Release builds have no environment override ([0018](/docs/decisions/0018-dev-only-build-features/)).
+- **The read is one fixed sequence:**
+  1. `open(O_NOFOLLOW | O_CLOEXEC)`;
+  2. `fstat` on the open descriptor: it must be a regular file, owned by root, and not group- or world-writable;
+  3. a bounded `read`;
+  4. `close`.
+- **No `mmap`.**
+
+## Consequences
+
+- **A policy change is a new signed file and a service reload.** Nothing has to be rebuilt.
+- **Validation happens where mistakes are cheap.** Errors are caught in CI and in `lexcipherctl`, not inside a running `sshd`.
+- **lexcipher owns a binary format and must version it** ([0008](/docs/decisions/0008-binary-format-zerocopy/)).
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Rules compiled into the `.so` | Secure, but operationally rigid: one build per rule change. |
+| YAML or JSON parsed at run time in the provider | Attack surface in every process, and a risk of locking people out of the host. |
+| `mmap` the file | No benefit for a file of a few kilobytes, and a truncated file turns into `SIGBUS` in the host process. |
+
+## Related
+
+- [0014: Anti-rollback and expiry](/docs/decisions/0014-anti-rollback-and-expiry/): what stops an old signed file from being reused.
+- [The Policy section](/docs/policy/): how to write, compile and sign a policy.

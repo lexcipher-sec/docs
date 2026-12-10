@@ -1,0 +1,51 @@
+---
+title: '0002: One Rust workspace for the compiler and the provider'
+description: 'The policy compiler and the OpenSSL provider are Rust crates in one Cargo workspace, sharing a single no_std crate that defines policy.bin.'
+sidebar:
+  order: 2
+  label: '0002 · Rust workspace'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a> · the bindgen part is replaced by <a href="/docs/decisions/0017-handwritten-ffi-generated-constants/">0017</a></p>
+
+## Context
+
+The provider is loaded into `sshd`, `nginx` and business-critical services. A memory-safety bug there isn't one bug: it's a vulnerability on every host in the fleet.
+
+Two programs have to agree byte for byte on `policy.bin`: the compiler that writes it and the provider that reads it. If the layout is defined twice, in two languages, the two copies will drift.
+
+The candidate stacks:
+
+- **Rust + Rust**: one language for both sides.
+- **A C11 provider + a Go compiler**: the most conventional choice.
+- **Go for the provider**: ruled out. A Go `c-shared` library starts runtime threads inside the host process, and that breaks `fork()`.
+- **C++ for the provider**: ruled out. It drags `libstdc++` and exception-ABI risk into every process that loads OpenSSL.
+
+## Decision
+
+**One Cargo workspace.**
+
+- `lexcipher-format` is a `no_std` crate. It is shared by the compiler (`lexcipherctl`) and the provider (`lexcipher-provider`), so the binary layout of `policy.bin` is defined exactly once.
+- The provider is built as a `cdylib`, the `.so` that OpenSSL loads.
+- Raw FFI lives in one crate only, `lexcipher-ossl-sys`. Its functions are written by hand and its constants are generated from the installed headers (see [0017](/docs/decisions/0017-handwritten-ffi-generated-constants/)).
+
+The same `lexcipher-format` crate was later reused as the decision engine of [lexcipher-java](/docs/java/), so the JVM also reads the policy with this one definition.
+
+## Consequences
+
+- **Memory safety everywhere except a small, reviewable `unsafe` surface.** [0013](/docs/decisions/0013-ffi-panic-and-unsafe-policy/) defines that surface. This is also a strong argument in front of auditors.
+- **CI has to build against each supported OpenSSL version.**
+- **Rust's standard library is linked statically into the `.so`.** That adds roughly 0.5–1.5 MB.
+- **Fewer engineers know Rust and the OpenSSL provider API than know C.** The mitigation is to keep the FFI layer thin and well documented.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| C11 provider + Go compiler | The smallest `.so` and the closest to OpenSSL's own examples. But the layout is defined twice, and memory safety rests on discipline and sanitizers. It stayed the fallback in case the team had no Rust capacity. |
+| Zig | Pre-1.0. Hard to defend in a security audit. |
+
+## Related
+
+- [0008: Fixed binary layout](/docs/decisions/0008-binary-format-zerocopy/): what `lexcipher-format` defines.
+- [0013: Panics and `unsafe`](/docs/decisions/0013-ffi-panic-and-unsafe-policy/).

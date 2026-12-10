@@ -1,0 +1,46 @@
+---
+title: '0010: Audit events go out as one non-blocking datagram, never through syslog'
+description: 'Inside the process, audit events are deduplicated, rate-capped and sent as a single non-blocking datagram to lexcipher-auditd. Lost events are counted; crypto never waits for telemetry.'
+sidebar:
+  order: 10
+  label: '0010 · Audit transport'
+---
+
+import AuditPath from '../../../components/diagrams/decisions/D1_AuditPath.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a> (<code>lexcipher-provider</code>, <code>lexcipher-auditd</code>)</p>
+
+## Context
+
+Every audit-mode and deny decision has to be recorded. The obvious tool, calling `syslog()` from inside libcrypto, is wrong for a library that lives inside other people's processes:
+
+- **It breaks in a chroot**, where there is no `/dev/log`.
+- **It can get the process killed** under a seccomp filter that doesn't allow the syscalls it makes.
+- **It takes locks** inside someone else's process.
+- **It floods the logs.** A busy TLS server performs tens of thousands of operations per second, and many of them would trigger the same event.
+
+## Decision
+
+- **Suppress repeats before anything leaves the process.**
+  - An event identical to a recent one (same operation, algorithm, decision, rule and violation) is dropped within the policy's `dedup_window_sec`.
+  - At most `max_events_per_min` events leave each process per minute.
+- **Send each event once, without blocking.** It's a single datagram to the Unix socket `/run/lexcipher/audit.sock`, a path fixed at compile time.
+  - If nobody is listening, or the socket's queue is full, the event is dropped and counted.
+  - The provider never waits.
+- **A small daemon, `lexcipher-auditd`, does everything else.** It enriches events, writes them as JSON, exposes Prometheus metrics, and can keep a hash-chained log.
+
+<AuditPath />
+
+The original record specified a fixed 64-slot atomic dedup table and fixed-size binary records. The shipped provider sends **one JSON object per datagram**, as shown above, and keeps its dedup state in a small map. The transport and the guarantees are the ones decided here.
+
+## Consequences
+
+- **Telemetry is best-effort, and loss is visible.** Counters of suppressed and dropped events make any gap measurable instead of silent.
+- **Each host runs one extra small daemon.**
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| syslog or the journald API from inside the provider | See Context. |
+| A shared-memory ring buffer | Faster, but permissions across processes and cleanup are harder. Worth revisiting only if datagram loss turns out to be significant. |

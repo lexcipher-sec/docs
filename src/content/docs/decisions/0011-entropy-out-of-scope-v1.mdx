@@ -1,0 +1,45 @@
+---
+title: '0011: No custom entropy source in v1'
+description: 'RAND passes through to the backend, limited to an allow-list of DRBGs. Entropy-source policy is host configuration, outside the provider.'
+sidebar:
+  order: 11
+  label: '0011 · No custom entropy'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+An early plan added a custom seed source to the provider, with jitter, kernel and "hybrid" (XOR) modes. It had three problems.
+
+1. **It would sit outside any validation.** In FIPS mode, the DRBG's seed chain and its entropy-source certification (ESV) belong to the validated module and the OS. A home-made combiner would sit outside that boundary, and XOR-combining sources isn't one of the SP 800-90C constructions.
+2. **It would load more code into every process.** `libjitterentropy` and lazy initialisation would land in every process that loads OpenSSL.
+3. **The jitter path doesn't exist on the first target anyway.** The EL10 OpenSSL 3.5.8 build doesn't expose `JITTER`: `openssl list -random-generators` shows only `SEED-SRC`.
+
+## Decision
+
+- **RAND passes through to the backend unchanged**, except that the policy allow-lists which DRBGs can be used (the `rand` class of the profile).
+- **The active DRBG and seed source are reported** in the audit events.
+- **Entropy-source policy is host configuration, outside the provider.** That means the kernel, the OS jitter RNG, or an HSM.
+
+lexcipher-openssl goes one step further for token keys: a PKCS#11 load never exports the token's RAND, because nothing needs it and it would compete with the backend's DRBG chain.
+
+```yaml
+# from lexcipher-openssl's examples/strict.yaml
+crypto:
+  algorithms:
+    rand:      { allow: [CTR-DRBG, HASH-DRBG, HMAC-DRBG, SEED-SRC, JITTER] }
+```
+
+`JITTER` is listed for OpenSSL builds that have it. Allowing a name the backend doesn't offer changes nothing.
+
+## Consequences
+
+- **A smaller scope, and no new questions about validated cryptography.**
+- **Deployments that require jitter or hybrid seeding** are a v2 topic. That needs a FIPS lab's opinion first.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A custom seed provider (the original plan) | See Context. |

@@ -1,0 +1,61 @@
+---
+/** ADR 0010: audit events leave the process as one non-blocking datagram; lexcipher-auditd turns them into logs and metrics. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 380" xml:space="preserve" role="img" aria-label="Inside the process, a decision becomes an audit event. Duplicates are suppressed and a per-minute cap applies. The event is sent once, non-blocking, as a datagram to /run/lexcipher/audit.sock. If nobody listens or the queue is full, it is dropped and counted. lexcipher-auditd receives it and writes JSON, Prometheus metrics and an optional hash-chained log.">
+    <defs>
+      <filter id="ap-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="17"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ap-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ap-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ap-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ap-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ap-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .ap-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="ap-lbl">INSIDE EVERY PROCESS (no syslog, never blocks)</text>
+    <text x="660" y="30" class="ap-lbl">ONE DAEMON PER HOST</text>
+
+    <g filter="url(#ap-rough)">
+      <rect x="20" y="44" width="590" height="210" rx="14" fill="#FBF8F1" stroke="#151515" stroke-width="2.2"></rect>
+      <rect class="ap-box" x="40" y="80" width="160" height="80" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="ap-box" x="240" y="80" width="160" height="80" rx="10"></rect>
+      <rect class="ap-box" x="440" y="80" width="150" height="80" rx="10"></rect>
+      <path class="ap-ln" d="M200 120 L236 120" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M400 120 L436 120" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M590 120 C630 120 640 120 676 120" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M515 160 L515 196" style="stroke:#B45309" marker-end="url(#ap-ah)"></path>
+      <rect x="430" y="200" width="170" height="44" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="2.2"></rect>
+      <rect class="ap-box" x="680" y="70" width="290" height="100" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="ap-ln" d="M760 170 L700 226" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M825 170 L825 226" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M890 170 L950 226" marker-end="url(#ap-ah)"></path>
+      <rect x="40" y="290" width="930" height="70" rx="8" fill="#151515"></rect>
+    </g>
+
+    <text x="120" y="114" class="ap-t" text-anchor="middle" font-weight="700">decision</text>
+    <text x="120" y="138" class="ap-ts" text-anchor="middle">audit or deny</text>
+    <text x="320" y="114" class="ap-t" text-anchor="middle" font-weight="700">dedup</text>
+    <text x="320" y="138" class="ap-ts" text-anchor="middle">+ per-minute cap</text>
+    <text x="515" y="114" class="ap-t" text-anchor="middle" font-weight="700">sendto()</text>
+    <text x="515" y="138" class="ap-ts" text-anchor="middle">MSG_DONTWAIT</text>
+    <text x="515" y="227" class="ap-ts" text-anchor="middle" style="fill:#B45309">dropped++ (counted)</text>
+    <text x="300" y="186" class="ap-lbl">suppressed++ (counted)</text>
+    <text x="40" y="236" class="ap-ts" style="fill:#64748B">crypto never waits for telemetry</text>
+
+    <text x="616" y="106" class="ap-lbl">datagram</text>
+    <text x="825" y="104" class="ap-t" text-anchor="middle" font-weight="700">lexcipher-auditd</text>
+    <text x="825" y="128" class="ap-ts" text-anchor="middle">/run/lexcipher/audit.sock</text>
+    <text x="825" y="148" class="ap-ts" text-anchor="middle">enrich + render</text>
+    <text x="690" y="250" class="ap-ts" text-anchor="middle">JSON log</text>
+    <text x="825" y="250" class="ap-ts" text-anchor="middle">Prometheus</text>
+    <text x="945" y="250" class="ap-ts" text-anchor="middle">hash chain</text>
+
+    <text x="60" y="320" class="ap-ts" style="fill:#E5E7EB">&#123;"v":1,"ts":1765380000,"pid":4121,"profile":"strict","epoch":7,"op":"keygen","alg":"RSA","decision":"enforce_deny",</text>
+    <text x="60" y="342" class="ap-ts" style="fill:#E5E7EB"> "rule":"rsa.keygen","violation":"KeyTooSmall","observed":2048,"required":3072,"exe":"/usr/bin/openssl"&#125;</text>
+  </svg>
+  <figcaption>Telemetry is best-effort by design: a lost event is counted, never waited for. Below: one event as it is sent, a single JSON object per datagram.</figcaption>
+</figure>

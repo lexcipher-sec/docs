@@ -1,0 +1,60 @@
+---
+/** ADR 0004: the backend lives in an inner library context made with OSSL_LIB_CTX_new_from_dispatch, so calls never route back into lexcipher. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 390" xml:space="preserve" role="img" aria-label="The application's library context holds the lexcipher provider and a guard provider; default and fips are not activated there. lexcipher creates an inner library context with OSSL_LIB_CTX_new_from_dispatch and loads the backend into it. new_child would mirror lexcipher and recurse; new would lose the core upcalls.">
+    <defs>
+      <filter id="il-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="il-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .il-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .il-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .il-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .il-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .il-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="il-lbl">THE APPLICATION'S LIBRARY CONTEXT (from openssl.cnf)</text>
+    <text x="660" y="30" class="il-lbl">HOW TO MAKE THE INNER CONTEXT</text>
+
+    <g filter="url(#il-rough)">
+      <rect x="20" y="44" width="600" height="330" rx="14" fill="#FBF8F1" stroke="#151515" stroke-width="2.2"></rect>
+      <rect class="il-box" x="46" y="86" width="230" height="96" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="il-box" x="46" y="214" width="230" height="70" rx="10" style="fill:#F3F4F6"></rect>
+      <rect x="316" y="74" width="280" height="226" rx="12" fill="#FFF7ED" stroke="#B45309" stroke-width="2.2" stroke-dasharray="7 5"></rect>
+      <rect class="il-box" x="346" y="170" width="220" height="96" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="il-ln" d="M276 134 C320 134 320 210 342 214" marker-end="url(#il-ah)"></path>
+      <circle cx="672" cy="88" r="7" fill="#B91C1C"></circle>
+      <circle cx="672" cy="190" r="7" fill="#B91C1C"></circle>
+      <circle cx="672" cy="292" r="7" fill="#047857"></circle>
+    </g>
+
+    <text x="161" y="120" class="il-t" text-anchor="middle" font-weight="700">lexcipher</text>
+    <text x="161" y="144" class="il-ts" text-anchor="middle">policy decisions</text>
+    <text x="161" y="164" class="il-ts" text-anchor="middle">the provctx owner</text>
+    <text x="161" y="244" class="il-t" text-anchor="middle" font-weight="700">guard</text>
+    <text x="161" y="266" class="il-ts" text-anchor="middle">base or null</text>
+    <text x="46" y="330" class="il-ts" style="fill:#B91C1C">default / fips are NOT activated here,</text>
+    <text x="46" y="350" class="il-ts" style="fill:#B91C1C">so nothing reaches them except through lexcipher</text>
+
+    <text x="456" y="100" class="il-ts" text-anchor="middle" style="fill:#B45309">inner library context</text>
+    <text x="456" y="120" class="il-ts" text-anchor="middle" style="fill:#B45309">new_from_dispatch(handle, in)</text>
+    <text x="456" y="204" class="il-t" text-anchor="middle" font-weight="700">backend</text>
+    <text x="456" y="228" class="il-ts" text-anchor="middle">fips.so or default</text>
+    <text x="456" y="248" class="il-ts" text-anchor="middle">OSSL_PROVIDER_load</text>
+
+    <text x="690" y="93" class="il-t" font-weight="700">new_child()</text>
+    <text x="690" y="116" class="il-ts">mirrors the parent's providers,</text>
+    <text x="690" y="134" class="il-ts">lexcipher included: one missed</text>
+    <text x="690" y="152" class="il-ts">property query = recursion</text>
+    <text x="690" y="195" class="il-t" font-weight="700">new()</text>
+    <text x="690" y="218" class="il-ts">fully detached: no core BIO,</text>
+    <text x="690" y="236" class="il-ts">no error upcalls</text>
+    <text x="690" y="297" class="il-t" font-weight="700" style="fill:#047857">new_from_dispatch() ✓</text>
+    <text x="690" y="320" class="il-ts">independent, still wired to</text>
+    <text x="690" y="338" class="il-ts">the core upcalls; no mirroring</text>
+  </svg>
+  <figcaption>The backend sits in a context of its own. libcrypto can't route a backend call back into lexcipher, and errors and BIOs still reach the application.</figcaption>
+</figure>

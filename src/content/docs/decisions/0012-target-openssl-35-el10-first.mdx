@@ -1,0 +1,47 @@
+---
+title: '0012: Target EL10 and OpenSSL 3.5 first'
+description: 'Tier 1 is Enterprise Linux 10 with OpenSSL 3.5 LTS (post-quantum algorithms, TLS-SIGALG, Ed25519 in FIPS). OpenSSL 3.0 follows with a reduced feature set.'
+sidebar:
+  order: 12
+  label: '0012 · EL10 / OpenSSL 3.5 first'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force: lexcipher-openssl builds on AlmaLinux 10 in CI</p>
+
+## Context
+
+The development hosts run AlmaLinux 10.2 with OpenSSL 3.5.8, `fips.so`, the `pkcs11` provider and crypto-policies.
+
+OpenSSL 3.5 is a long-term-support release, and it has three things 3.0 lacks:
+
+- the post-quantum algorithms ML-KEM and ML-DSA, built in;
+- the `TLS-SIGALG` capability, which lets a provider advertise TLS signature algorithms;
+- Ed25519 inside the FIPS provider.
+
+OpenSSL 3.0 (RHEL 9, Ubuntu 24.04) has none of these.
+
+## Decision
+
+- **Tier 1 is EL10 with OpenSSL 3.5.**
+- **The FFI bindings target the oldest supported headers.** Newer features are switched on at run time, after checking `OpenSSL_version_num()`.
+- **Tier 2 is OpenSSL 3.0, later, with a reduced feature set:**
+  - no post-quantum algorithms;
+  - TLS signature algorithms set through `openssl.cnf` only.
+
+A policy can require a minimum with `min_openssl`. A host below it fails closed ([0009](/docs/decisions/0009-fail-closed-semantics/)).
+
+```yaml
+min_openssl: "3.5"   # ML-KEM / ML-DSA / hybrid TLS groups
+```
+
+## Consequences
+
+- **Post-quantum readiness can be shown from day one.** Many compliance programs now ask for a migration plan, and this lets lexcipher demonstrate one.
+- **Tier 2 can't slip too far.** Plenty of production fleets still run EL8 or EL9.
+- **The test matrix grew from here.** ADR 0021 adds Wolfi containers with newer OpenSSL releases (3.6, 4.0) as an early warning.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| OpenSSL 3.0 first | The larger installed base, but the least capable release, and close to its end of life. |

@@ -1,0 +1,48 @@
+---
+title: '0019: Errors are raised through libcrypto''s ERR_* with ERR_LIB_PROV'
+description: 'Because stable Rust cannot build a va_list, lexcipher raises errors with ERR_new / ERR_set_debug / ERR_set_error directly; the message names the rule, the observed and required values, and the profile.'
+sidebar:
+  order: 19
+  label: '0019 · Error reporting'
+---
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02</p>
+
+## Context
+
+When lexcipher refuses something, the application, and the person reading its logs, must be told *why*. Providers normally raise errors through the core upcalls. But `core_vset_error` takes a `va_list`, and stable Rust can't construct one.
+
+## Decision
+
+- **Call libcrypto's error functions directly:** `ERR_new`, `ERR_set_debug`, then `ERR_set_error(ERR_LIB_PROV, reason, "%s", msg)`, where the reason is `ERR_R_OPERATION_FAIL` or `ERR_R_INIT_FAIL`.
+- **Put the specifics in the message:** the rule, the observed and required values, and the profile.
+
+```text
+lexcipher: RSA keygen denied: KeyTooSmall (observed 2048, required 3072) [rule rsa.keygen, profile example-strict]
+```
+
+```rust
+// lexcipher-provider/src/errors.rs
+unsafe {
+    ERR_new();
+    ERR_set_debug(c"lexcipher".as_ptr(), 0, c"lexcipher".as_ptr());
+    ERR_set_error(ERR_LIB_PROV, r, c"%s".as_ptr(), msg.as_ptr());
+}
+```
+
+The same facts go into the audit event ([0010](/docs/decisions/0010-audit-telemetry-transport/)) as `violation`, `observed`, `required` and `rule`. A denial reads the same in the application's error output and in the log.
+
+## Consequences
+
+- **This works because the provider links libcrypto.** It isn't a FIPS module, which may not. The messages appear in `ERR_print_errors` output, as the proof of concept showed.
+- **Reason codes are generic, and the specific reason is in the text.** A table of lexcipher's own reason strings (`get_reason_strings`) is deferred.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| `core_new_error` + `core_vset_error` | Needs `c_variadic`, which is unstable, or a C shim, which adds build complexity. |
+
+## Related
+
+- [0013: Panics and `unsafe`](/docs/decisions/0013-ffi-panic-and-unsafe-policy/): a caught panic is reported this way too.

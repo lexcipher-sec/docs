@@ -1,0 +1,49 @@
+---
+title: '0001: Wrap stock OpenSSL with a provider, never fork it'
+description: 'Enforcement is an OpenSSL 3 provider that delegates all cryptography to the unmodified fips.so or default provider. lexcipher ships no OpenSSL code.'
+sidebar:
+  order: 1
+  label: '0001 · A provider, not a fork'
+---
+
+import WrapperNotFork from '../../../components/diagrams/decisions/D1_WrapperNotFork.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+lexcipher has to apply an algorithm and parameter policy to programs that call `libcrypto` directly: `sshd`, `nginx`, `curl`, Python, Go with cgo, Node, and anything else linked against OpenSSL.
+
+The obvious shortcut is to patch OpenSSL itself. That would make enforcement easy, but it has two costs nobody can accept in a regulated environment:
+
+- **It breaks the FIPS 140-3 validation.** The validated module (`fips.so`) is certified as built. A modified OpenSSL is no longer the certified one.
+- **It makes every OpenSSL security fix our job.** Each CVE fix from upstream or the distribution would have to be rebased onto our patches before anyone could deploy it.
+
+## Decision
+
+Enforcement is an **OpenSSL 3 provider**, loaded through `openssl.cnf` like any other provider. It makes the policy decision and then delegates the cryptography itself to the **unmodified** distribution provider: `fips.so`, or the built-in `default`.
+
+lexcipher ships no OpenSSL code.
+
+<WrapperNotFork />
+
+## Consequences
+
+- **Distribution security updates apply on their own.** Updating OpenSSL from the vendor is enough; lexcipher doesn't need a matching release.
+- **The FIPS boundary is untouched.** Every cryptographic operation still runs inside the validated module.
+- **lexcipher only sees what the provider API shows it.**
+  - It has no view of TLS protocol state.
+  - A program that loads `default` itself can step around a provider. lexcipher-openssl later closed this gap with `liblexcipher_guard.so`, a preloaded library that pins the configuration, allow-lists provider loads and checks the legacy low-level APIs. The [lexcipher-openssl section](/docs/openssl/) covers what the guard sees and what stays out of scope.
+- **The provider API has to be tracked across OpenSSL minor versions.** This is a standing risk, and part of why [0012](/docs/decisions/0012-target-openssl-35-el10-first/) fixes a first target and [0017](/docs/decisions/0017-handwritten-ffi-generated-constants/) generates constants from the installed headers.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Fork or patch OpenSSL | Loses the FIPS certificate, and every CVE fix becomes a permanent rebase. |
+| An `LD_PRELOAD` interposer on `EVP_*` | Fragile. It misses calls libcrypto makes internally, doesn't work for setuid or static binaries, and gives a weaker audit story than a provider that sees every fetch. |
+
+## Related
+
+- [0004: Inner library context](/docs/decisions/0004-inner-libctx-new-from-dispatch/): how the provider reaches the backend without calling itself.
+- [0009: Fail closed](/docs/decisions/0009-fail-closed-semantics/): what happens when the provider can't load.

@@ -1,0 +1,49 @@
+---
+/** ADR 0014: epochs only go up at apply time, and every policy expires, which bounds how long an old one can be replayed. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 380" xml:space="preserve" role="img" aria-label="A timeline with three signed policies. Epoch 5, 6 and 7 each have a validity window from not_before to not_after. With epoch 7 installed, lexcipherctl apply refuses epoch 5; rollback returns only to the immediately previous bundle, epoch 6, and is logged. After not_after, a policy fails closed, so an old, looser policy can only be replayed until it expires.">
+    <defs>
+      <filter id="ew-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="19"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="ew-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ew-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ew-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ew-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ew-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="ew-lbl">SIGNED POLICIES AND THEIR VALIDITY WINDOWS</text>
+
+    <g filter="url(#ew-rough)">
+      <path d="M540 96 L540 252" stroke="#B91C1C" stroke-width="1.6" stroke-dasharray="4 4" fill="none"></path>
+      <rect x="120" y="56" width="420" height="40" rx="8" fill="#F3F4F6" stroke="#151515" stroke-width="2.2"></rect>
+      <rect x="300" y="116" width="420" height="40" rx="8" fill="#DBEAFE" stroke="#151515" stroke-width="2.2"></rect>
+      <rect x="560" y="176" width="380" height="40" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.4"></rect>
+      <path class="ew-ln" d="M40 260 L970 260" marker-end="url(#ew-ah)"></path>
+      <path class="ew-ln" d="M640 252 L640 268" ></path>
+      <path d="M640 226 L640 252" stroke="#151515" stroke-width="1.6" stroke-dasharray="4 4" fill="none"></path>
+      <path d="M572 290 L590 308 M590 290 L572 308" fill="none" stroke="#B91C1C" stroke-width="3" stroke-linecap="round"></path>
+    </g>
+
+    <text x="136" y="81" class="ew-ts">epoch 5   loose, old</text>
+    <text x="316" y="141" class="ew-ts">epoch 6   previous</text>
+    <text x="576" y="201" class="ew-ts" style="fill:#047857" font-weight="700">epoch 7   installed</text>
+    <text x="120" y="50" class="ew-lbl">not_before</text>
+    <text x="540" y="50" class="ew-lbl" text-anchor="end">not_after</text>
+    <text x="640" y="284" class="ew-ts" text-anchor="middle">now</text>
+    <text x="532" y="236" class="ew-lbl" style="fill:#B91C1C" text-anchor="end">epoch 5 expired:</text>
+    <text x="532" y="250" class="ew-lbl" style="fill:#B91C1C" text-anchor="end">fails closed</text>
+
+    <text x="600" y="304" class="ew-ts"><tspan style="fill:#B91C1C" font-weight="700">apply epoch 5</tspan>  refused: epochs only go up</text>
+    <text x="600" y="330" class="ew-ts"><tspan style="fill:#B45309" font-weight="700">rollback</tspan>  back to epoch 6 only, and logged</text>
+    <text x="600" y="356" class="ew-ts"><tspan style="fill:#047857" font-weight="700">auditd</tspan>  reports (profile, epoch) per process</text>
+
+    <text x="40" y="304" class="ew-ts">Root can still copy an old file</text>
+    <text x="40" y="322" class="ew-ts">by hand, but only an unexpired one:</text>
+    <text x="40" y="340" class="ew-ts">expiry bounds the replay window.</text>
+  </svg>
+  <figcaption>No process remembers the highest epoch it has seen. The monotonic check lives in lexcipherctl apply, and expiry puts a hard limit on everything else.</figcaption>
+</figure>

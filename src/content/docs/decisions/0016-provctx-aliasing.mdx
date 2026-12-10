@@ -1,0 +1,45 @@
+---
+title: '0016: lexcipher''s provider context is the backend''s provider context'
+description: 'OSSL_provider_init returns the backend''s own provider context as lexcipher''s, so algorithms lexcipher does not inspect are exported with the backend''s dispatch table, unmodified.'
+sidebar:
+  order: 16
+  label: '0016 · Provctx aliasing'
+---
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02 · from proof-of-concept evidence · refines <a href="/docs/decisions/0005-passthrough-dispatch-wrapping/">0005</a> (tier T0)</p>
+
+## Context
+
+[0005](/docs/decisions/0005-passthrough-dispatch-wrapping/) planned to wrap every function that receives lexcipher's provider context (`newctx`, the `gettable_*` functions, and so on). The reason was that backend functions must receive the **backend's** provider context, not lexcipher's.
+
+That means a trampoline for almost every algorithm, including the ones lexcipher never makes a decision about.
+
+## Decision
+
+- **`OSSL_provider_init` hands the backend's context to libcrypto as lexcipher's own.** It returns `OSSL_PROVIDER_get0_provider_ctx(inner_prov)`.
+- **libcrypto then does the routing.** It passes that context to every algorithm function, so backend functions get the context they expect without any help.
+- **Algorithms lexcipher doesn't inspect are exported with the backend's own dispatch table, unmodified.**
+- **lexcipher's own functions find their state through a lock-free registry keyed by that pointer.** These are `query_operation`, `get_capabilities` and `teardown`. The registry is a fixed array of 16 slots, so a process can load lexcipher at most 16 times.
+
+```rust
+// lexcipher-provider/src/state.rs
+const MAX_LOADS: usize = 16;
+static STATES: [AtomicPtr<ProvState>; MAX_LOADS] =
+    [const { AtomicPtr::new(core::ptr::null_mut()) }; MAX_LOADS];
+```
+
+## Consequences
+
+- **T0 needs no wrapping at all.** Trampolines exist only where the policy needs a decision: key generation, and the operations [0005](/docs/decisions/0005-passthrough-dispatch-wrapping/) puts in T1.
+- **One harmless side effect:** an application that calls `OSSL_PROVIDER_get0_provider_ctx` on lexcipher gets the backend's context. No known application depends on this.
+- **Verified in the proof of concept:** digests, ciphers, RAND, KEM and TLS 1.3 all work unchanged on both backends.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| lexcipher's own context, and a wrapper for every function that takes it (0005 as first written) | Far more code and far more trampolines, for the same behaviour. |
+
+## Related
+
+- [0004: Inner library context](/docs/decisions/0004-inner-libctx-new-from-dispatch/): where the backend's context comes from.

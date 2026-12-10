@@ -1,0 +1,57 @@
+---
+title: '0014: Anti-rollback with an epoch and an expiry date'
+description: 'Every policy has a monotonic epoch, enforced by lexcipherctl apply, and a validity window, enforced by the provider. Expiry bounds how long an old, looser policy can be replayed.'
+sidebar:
+  order: 14
+  label: '0014 · Anti-rollback and expiry'
+---
+
+import EpochWindow from '../../../components/diagrams/decisions/D1_EpochWindow.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+A signature proves a policy is genuine. It doesn't prove the policy is **current**. Anyone who can copy files could put back last year's signed policy, the one that still allowed SHA-1, and it would verify perfectly.
+
+The first plan had an `epoch` number for this, but nowhere to remember the highest epoch seen:
+
+- every process starts fresh, so the provider can't remember;
+- an on-disk "highest epoch" file can be rolled back by root just like the policy.
+
+## Decision
+
+- **`epoch` is monotonic, and `lexcipherctl apply` enforces it.** Apply refuses a policy whose epoch isn't higher than the installed one (re-applying the identical file is a no-op). The one exception is `lexcipherctl rollback`, which returns to the immediately previous bundle, and it is logged.
+- **Every policy has a validity window, `not_before` to `not_after`.** The provider fails closed outside it ([0009](/docs/decisions/0009-fail-closed-semantics/)). Expiry puts a hard limit on how long an old, looser policy can be replayed.
+- **`lexcipher-auditd` reports the running `(profile, epoch)` of each process.** A fleet view can then spot stragglers still on an old policy.
+
+<EpochWindow />
+
+In the profile, you write the epoch and a validity period. `lexcipherctl build` turns the period into the two timestamps:
+
+```yaml
+profile_id: example-strict
+epoch: 7
+validity: { days: 90 }
+```
+
+```text
+$ lexcipherctl apply profile.yaml --policy policy-epoch5.bin
+lexcipherctl: installed policy is example-strict epoch 7; refusing epoch 5 (epochs only go up — use `lexcipherctl rollback` to return to the previous one)
+```
+
+## Consequences
+
+- **Policies have to be re-signed before they expire.** In practice that's a scheduled CI job, plus monitoring of each policy's `not_after`.
+- **Root can still roll back within the validity window.** That's consistent with the threat model: a hostile root is out of scope, and expiry bounds the damage.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| TPM monotonic counters | Strong, but heavy, and not available everywhere. Worth revisiting for high-assurance deployments. |
+
+## Related
+
+- [0003: Compiled, signed policy](/docs/decisions/0003-compiled-signed-policy/).
+- [0007: Signature](/docs/decisions/0007-policy-signature-algorithm/).

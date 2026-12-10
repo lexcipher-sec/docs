@@ -1,0 +1,70 @@
+---
+title: '0009: Fail closed'
+description: 'If lexcipher cannot load a valid policy, cryptography stops: an always-active guard provider keeps libcrypto from silently falling back to default. Break-glass is a signed audit-only policy, never "delete the file".'
+sidebar:
+  order: 9
+  label: '0009 · Fail closed'
+---
+
+import FailClosed from '../../../components/diagrams/decisions/D1_FailClosed.astro';
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02 · amended the same day with proof-of-concept evidence (below)</p>
+
+## Context
+
+The worst failure isn't a crash. It's this:
+
+1. the provider fails to initialise;
+2. OpenSSL carries on;
+3. because no provider is active, libcrypto **auto-loads `default`**;
+4. the host now runs with **no policy at all**, and nothing tells anyone.
+
+A compliance control that turns itself off quietly is worse than none, because everyone believes it's on.
+
+## Decision
+
+- **lexcipher's init fails on every one of these:**
+  - the policy is missing or unreadable;
+  - the policy has the wrong owner or mode (it must be a regular file owned by root, and not group- or world-writable);
+  - the signature is bad;
+  - the current time is outside `not_before`…`not_after` ([0014](/docs/decisions/0014-anti-rollback-and-expiry/));
+  - the backend doesn't match ([0006](/docs/decisions/0006-backend-selection/));
+  - the format version is unsupported;
+  - OpenSSL is older than the policy's `min_openssl`.
+- **The generated config sets `config_diagnostics = 1`.**
+- **Break-glass is a *signed* policy that puts everything in audit mode.** It is never "remove the file". An emergency is handled with the same signing path as any other change, and it leaves the same trail.
+
+## Amendment: what actually keeps it closed
+
+*Evidence from the proof of concept on OpenSSL 3.5.8.*
+
+`config_diagnostics = 1` was supposed to make OpenSSL's own initialisation fail when a provider's init returns 0. **It doesn't.** The process starts with only `base` active. Fail-closed still holds, but by a different mechanism:
+
+- **A guard provider is always activated next to lexcipher.** It is `base` at first; with the `default` backend it is now `null` (ADR 0022). Because a provider is active, libcrypto does **not** auto-load `default`.
+- **The guard provides no digest, cipher, key management or RAND.** So with lexcipher absent, every crypto operation fails as *unsupported*. This was verified for corrupted, missing, world-writable and backend-mismatched policies.
+
+<FailClosed />
+
+What follows from the amendment:
+
+- **The guard is a security requirement, not a convenience.** `lexcipherctl` always emits it, and `lexcipherctl apply` checks that it's there.
+- **Tests assert that crypto operations fail, not that the process fails to start.**
+- **`config_diagnostics = 1` stays**, because it still surfaces other configuration errors.
+
+## Consequences
+
+- **A broken deploy is loud.** Services fail their first TLS handshake or hash instead of running non-compliant without anyone knowing. That's why smoke tests and staged rollouts are mandatory: `lexcipherctl apply` runs a smoke test on a staging copy before it switches anything.
+- **Config and policy must never be inconsistent, even for a moment.** `lexcipherctl apply` changes them with ordered, atomic renames ([0014](/docs/decisions/0014-anti-rollback-and-expiry/) covers rollback).
+
+```sh
+# What a refused start looks like from a client's point of view
+$ openssl dgst -sha256 /etc/hostname
+Error setting digest
+... error:0308010C:digital envelope routines:inner_evp_generic_fetch:unsupported ...
+```
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Fail open and raise an alert | Rejected as the default. It might be offered for a specific profile later, but only with explicit sign-off from whoever owns the compliance requirement. |
