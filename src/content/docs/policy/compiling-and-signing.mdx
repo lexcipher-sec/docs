@@ -49,13 +49,13 @@ lexcipherctl build policy.yaml --out policy.bin --sign-key policy-signing.pem
 - `--sign-key` takes anything the `openssl` command line accepts as a key: a PEM file, or a `pkcs11:` URI for a key in an HSM (below). The key must be EC P-384; any other key is refused.
 - The signature is ECDSA with SHA-384 over the first 1600 bytes of the file. `build` verifies it before writing.
 - The file is written to a temporary name, synced and renamed, with mode `0644`.
-- `--unsigned` writes a policy only **development** builds of the enforcers accept. Release builds refuse it.
+- `--unsigned` writes a policy only **development** builds of the enforcers accept. Release builds refuse it (see [0018](/docs/decisions/0018-dev-only-build-features/)).
 
 The validity window is fixed at build time: with `validity: { days: 90 }`, the policy is valid from five minutes before the build (to tolerate clock skew between hosts) for 90 days.
 
 ### Signing with a key in an HSM
 
-`lexcipherctl` links no crypto library: it signs by running `openssl`. It runs it with `OPENSSL_CONF=/dev/null`, so a host that already loads lexcipher cannot influence how its own policy is signed. Two environment variables change that:
+`lexcipherctl` links no crypto library: it signs by running `openssl` ([0025](/docs/decisions/0025-policy-signing-ecdsa-p384/)). It runs it with `OPENSSL_CONF=/dev/null`, so a host that already loads lexcipher cannot influence how its own policy is signed. Two environment variables change that:
 
 | Variable | Default | Use |
 |---|---|---|

@@ -65,4 +65,7 @@ When a policy expires, processes that start afterwards get no cryptography: serv
 
 ## What this does not stop
 
+The design, and the alternatives weighed (such as hardware monotonic counters), are in [0014](/docs/decisions/0014-anti-rollback-and-expiry/).
+
+
 Someone with root on a host can still put back the previous policy while it is inside its validity window, or install their own enforcer. That is outside what lexcipher defends: it keeps cryptographic policy honest against mistakes and against non-root processes, not against the host's administrator. The file checks are what keep non-root processes out: a policy must be owned by root and not writable by its group or others, so a compromised application cannot swap it.

@@ -62,11 +62,11 @@ Every decision is one of three. Algorithm lists say `allow`, `audit` or `deny`; 
 
 `lexcipherctl` compiles a YAML policy into `policy.bin` and signs it with an ECDSA P-384 key. The enforcers accept only a policy signed with a key whose public half (the *trust anchor*) is compiled into them; nothing at run time can add another one.
 
-**Fail closed.** If the policy is missing, unsigned, expired, corrupted, owned by the wrong user or writable by others, the OpenSSL provider refuses to load, and a guard provider stops OpenSSL from quietly falling back to `default`: the process gets no cryptography at all. Without a valid policy, the Java agent refuses application cryptography. A broken rollout is loud, never silently unprotected. `lexcipherctl apply` also refuses to install a policy older than the one already installed.
+**Fail closed.** If the policy is missing, unsigned, expired, corrupted, owned by the wrong user or writable by others, the OpenSSL provider refuses to load, and a guard provider stops OpenSSL from quietly falling back to `default`: the process gets no cryptography at all. Without a valid policy, the Java agent refuses application cryptography. A broken rollout is loud, never silently unprotected ([0009](/docs/decisions/0009-fail-closed-semantics/)). `lexcipherctl apply` also refuses to install a policy older than the one already installed.
 
 ## What it is not
 
-- **Not a crypto library.** Every algorithm still runs in OpenSSL, the JDK providers or Bouncy Castle. A bug in lexcipher can block a call, never weaken one.
+- **Not a crypto library.** Every algorithm still runs in OpenSSL, the JDK providers or Bouncy Castle ([0001](/docs/decisions/0001-wrapper-provider-not-fork/)). A bug in lexcipher can block a call, never weaken one.
 - **Not a FIPS module.** With the `fips` backend, the FIPS provider still does all the cryptography; lexcipher sits in front of it and decides.
 - **Not a sandbox.** It guards against accidental and casual use of weak cryptography. A program with its own statically linked OpenSSL, its own crypto code, or code that deliberately unhooks lexcipher from inside the process is out of reach.
 - **Not a change to your applications.** No recompilation and no new API: applications keep calling OpenSSL and the JCA as before.

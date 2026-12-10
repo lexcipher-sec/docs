@@ -112,18 +112,120 @@ The provider refuses to initialise, and the generated configuration always activ
 
 ## The same policy in Java
 
-The Java agent reads the same `policy.bin`. On a host with the `lexcipher-openssl` and `lexcipher-java` packages and an installed policy:
+The Java agent reads the same `policy.bin`, through the same format and rules. Keep the shell from above: `/tmp/policy.bin` is signed with the test key, which a development build of the Java engine also trusts.
+
+You also need a JDK (8 or later; 11 or later for the one-file example below) and Maven.
+
+<Steps>
+
+1. **Build the native engine and the agent.**
+
+   ```sh
+   git clone https://github.com/lexcipher-sec/lexcipher-java
+   cd lexcipher-java
+   export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex
+   cargo build --features dev -p lexcipher-jni      # target/debug/liblexcipher_jni.so
+   mvn -f agent/pom.xml package                     # agent/target/lexcipher-agent.jar
+   ```
+
+   The `dev` feature lets the engine read the policy from `LEXCIPHER_TEST_POLICY_PATH` and prints audit events on standard error. A release build reads only `/etc/lexcipher/`.
+
+2. **Ask the agent what the policy says.** The jar is also a command-line tool:
+
+   ```sh
+   export LEXCIPHER_TEST_POLICY_PATH=/tmp/policy.bin
+   AGENT="-Dlexcipher.native=$PWD/target/debug/liblexcipher_jni.so -jar agent/target/lexcipher-agent.jar"
+   java $AGENT status                                 # the policy, the library, the JVM settings
+   java $AGENT check MessageDigest SHA-256            # allowed
+   java $AGENT check Cipher DESede/CBC/PKCS5Padding   # denied
+   java $AGENT check rsa 2048 KEYGEN                  # denied: strict requires 3072 to generate
+   java $AGENT check rsa 1024 VERIFYING               # audited: below verify's 2048, but that rule is in audit mode
+   ```
+
+   `check` exits with 0 when the call would be allowed or audited, 1 when it would be denied (or there is no policy), and 2 on a usage error, so it works in scripts. It also takes `ec <curve> <PURPOSE>`, `x509 <sigalg>`, `tls <protocol>`, `pbkdf2 <prf> <iterations> <salt bytes>` and `hmac <alg> <key bytes>`.
+
+3. **Run a program under the agent.** Save this as `Hash.java`:
+
+   ```java
+   import java.security.MessageDigest;
+
+   public class Hash {
+       public static void main(String[] args) throws Exception {
+           for (String alg : new String[] {"SHA-256", "SHA-1", "MD5"}) {
+               try {
+                   MessageDigest.getInstance(alg).digest("hi".getBytes());
+                   System.out.println(alg + ": ok");
+               } catch (Exception e) {
+                   System.out.println(alg + ": " + e);
+               }
+           }
+       }
+   }
+   ```
+
+   ```sh
+   java -Dlexcipher.native=$PWD/target/debug/liblexcipher_jni.so \
+        -javaagent:agent/target/lexcipher-agent.jar -Dlexcipher.log=true Hash.java
+   ```
+
+   SHA-256 works. SHA-1 works and is reported, because the strict example audits it. MD5 throws `NoSuchAlgorithmException`, the exception `getInstance` already declares, with a message that starts `lexcipher:` and names the rule. The program was not changed or recompiled.
+
+</Steps>
+
+On a real host the release packages put the agent at `/usr/share/lexcipher/lexcipher-agent.jar` and the engine where the agent finds it, and `lexcipher-java` runs the same `status`, `check` and `gen` commands:
 
 ```sh
 java -javaagent:/usr/share/lexcipher/lexcipher-agent.jar -jar app.jar
-lexcipher-java status                                  # the policy and the JVM settings derived from it
-lexcipher-java check Cipher DESede/CBC/PKCS5Padding    # deny: DESede/CBC/PKCS5Padding denied by policy (table)
-lexcipher-java check rsa 2048 SIGNING
+export JAVA_TOOL_OPTIONS="-javaagent:/usr/share/lexcipher/lexcipher-agent.jar"   # every JVM started from here
+lexcipher-java status
 ```
+
+Every option (`-Dlexcipher.log`, `-Dlexcipher.rsa.upgrade`, `-Dlexcipher.securerandom`, `-Dlexcipher.policy`, `-Dlexcipher.native`) is described in [Options](/docs/java/options/), and installation in the [lexcipher-java quick start](/docs/java/quickstart/).
 
 <Aside type="note" title="Release packages and your own key">
 Release packages accept only policies signed by the lexcipher-sec release key, and they read the policy only from `/etc/lexcipher/`. To enforce policies you sign yourself, build both enforcers from source with your own anchor: see [Keys and trust anchors](/docs/policy/keys-and-trust-anchors/).
 </Aside>
+
+## A whole host, in a container
+
+The steps above touch one shell. To see a policy enforced system-wide, as on a production host (release builds, your own signing key, `lexcipherctl apply` and the guard), build a disposable AlmaLinux 10 container. The build stage makes a key, compiles the enforcers with its anchor, and signs a policy; the runtime stage installs them as packages would.
+
+```dockerfile
+FROM docker.io/library/almalinux:10 AS build
+RUN dnf -y -q install git gcc pkgconf-pkg-config rust cargo openssl openssl-devel
+RUN git clone --depth 1 https://github.com/lexcipher-sec/lexcipher-openssl /src
+WORKDIR /src
+RUN cargo build --release -p lexcipherctl \
+ && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out /key.pem \
+ && target/release/lexcipherctl anchor /key.pem > /anchors.hex
+RUN LEXCIPHER_TRUST_ANCHORS=/anchors.hex \
+    cargo build --release -p lexcipher-provider -p lexcipher-guard -p lexcipher-auditd
+RUN target/release/lexcipherctl build examples/strict.yaml --out /policy.bin --sign-key /key.pem
+
+FROM docker.io/library/almalinux:10
+RUN dnf -y -q install openssl crypto-policies-scripts
+COPY --from=build /src/target/release/liblexcipher_provider.so /usr/lib64/ossl-modules/lexcipher.so
+COPY --from=build /src/target/release/liblexcipher_guard.so    /usr/lib/lexcipher/liblexcipher_guard.so
+COPY --from=build /src/target/release/lexcipherctl /src/target/release/lexcipher-auditd /usr/bin/
+COPY --from=build /src/examples/strict.yaml /policy.bin /tmp/
+RUN lexcipherctl apply /tmp/strict.yaml --policy /tmp/policy.bin && lexcipherctl guard enable
+CMD ["/bin/bash"]
+```
+
+The signing key stays in the build stage: the image that runs has only its public anchor, compiled into the provider. Inside the container, no `OPENSSL_CONF` is needed, because `apply` wrote the system configuration:
+
+```sh
+lexcipherctl status                 # profile, epoch, signature, validity
+lexcipherctl guard status
+openssl list -providers             # lexcipher, and the guard provider
+echo hi | openssl dgst -sha256      # allowed
+echo hi | openssl dgst -md5         # denied
+OPENSSL_CONF=/dev/null openssl dgst -md5 <<< hi     # still denied: the guard pins the configuration
+openssl dgst -provider default -md5 <<< hi          # still denied: loading default is refused
+openssl genpkey -algorithm ML-KEM-768               # allowed: post-quantum key generation
+```
+
+The last three lines are the point of [`lexcipher-guard`](/docs/openssl/guard/): without it, a program that loads the `default` provider itself, or points `OPENSSL_CONF` elsewhere, would step around the policy.
 
 ## Next
 

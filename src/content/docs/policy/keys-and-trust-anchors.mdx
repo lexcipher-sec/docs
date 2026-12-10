@@ -73,6 +73,8 @@ If a signing key is compromised, the same three steps apply, as fast as you can 
 
 ## Why it is built this way
 
+The decisions are [0007](/docs/decisions/0007-policy-signature-algorithm/) (the algorithm) and [0025](/docs/decisions/0025-policy-signing-ecdsa-p384/) (signing, anchors and rotation).
+
 | Choice | Reason |
 |---|---|
 | Anchors compiled in, not read from a file | A file, an environment variable or a configuration option can be changed by whatever can change the policy. Compiled-in anchors move that power to whoever builds and installs the enforcers. |

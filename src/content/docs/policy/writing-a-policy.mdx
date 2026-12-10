@@ -13,6 +13,8 @@ import ModeResolution from '../../../components/diagrams/policy/ModeResolution.a
 Start from an example, set `default_action: deny`, list what you allow, and put everything you are unsure about under `audit`. Validate on every change. The schema is strict: a misspelt key or algorithm is an error, never a rule that silently does nothing.
 </DeebSays>
 
+Why rules live only in YAML, and why the schema is this strict: [0023](/docs/decisions/0023-yaml-profiles-serde-saphyr/).
+
 ## The shape of a profile
 
 ```yaml
