@@ -1,0 +1,170 @@
+---
+title: '0039: Scan before running, and guard only the programs that need it'
+description: 'Why the global /etc/ld.so.preload guard is replaced by a read-only scan, a reviewed plan, and per-program actions: block with fapolicyd, guard one unit, relink, or audit.'
+sidebar:
+  order: 39
+  label: '0039 · Scan and targeted guard'
+---
+
+import { Badge, Aside } from '@astrojs/starlight/components';
+import ScanApply from '../../../components/diagrams/decisions/D3_ScanApply.astro';
+
+<Badge text="Accepted" variant="success" /> &nbsp; Decided 2026-12-11 · Replaces the global preload of [the guard](/docs/openssl/guard/) (`lexcipherctl guard enable`)
+
+## Context
+
+The provider sees every operation that goes through a provider: EVP, TLS and X.509. Three things
+pass beside it:
+
+1. **Legacy low-level APIs** such as `MD5_Init`, `AES_set_encrypt_key`, `RSA_sign` and
+   `DH_compute_key`. OpenSSL 3 still implements them inside libcrypto, outside every provider.
+   OpenSSL's own [migration guide](https://docs.openssl.org/3.0/man7/migration_guide/) warns that
+   they "can likely bypass provider selection and configuration".
+2. **Provider and configuration bypass:** `OSSL_PROVIDER_load(NULL, "default")`,
+   `OPENSSL_CONF=/dev/null`, `OPENSSL_INIT_NO_LOAD_CONFIG`, or a private `OSSL_LIB_CTX`.
+3. **`dlsym`**, which reaches the above at run time (Python `ctypes`, JNI, plugins).
+
+[The guard](/docs/openssl/guard/) (`liblexcipher_guard.so`) closes these paths by being preloaded
+into **every process** through `/etc/ld.so.preload`. Security reviewers reject that:
+
+- EDR products flag any change to that file. Elastic ships a prebuilt rule for it,
+  ["Modification of Dynamic Linker Preload Shared Object"](https://www.elastic.co/guide/en/security/current/modification-of-dynamic-linker-preload-shared-object.html),
+  mapped to MITRE ATT&CK T1574.006 (dynamic linker hijacking).
+- It puts code from lexcipher inside every process on the host, including the ones that never
+  use OpenSSL.
+
+Most programs never call the legacy APIs, and the ones that do can be found **before they run**,
+by reading their ELF imports.
+
+## Decision
+
+<ScanApply />
+
+### 1. `lexcipherctl scan` reads and changes nothing
+
+- Walks the usual system directories, or an unpacked container image (`--root DIR`), and reads
+  ELF files only.
+- **Legacy imports:** the undefined dynamic symbols that libcrypto and libssl export as
+  deprecated. The list is **generated** from OpenSSL's own `util/libcrypto.num` and
+  `util/libssl.num` (the entries marked `DEPRECATEDIN_*`) and committed with its generator, as
+  with the other generated constants ([0017](/docs/decisions/0017-handwritten-ffi-generated-constants/)).
+- **Symbol to algorithm:** `MD5_Init` is the MD5 digest, `AES_set_encrypt_key` the AES cipher,
+  `RSA_sign` an RSA signature. With `--policy`, each finding shows what the policy would decide:
+  allow, audit, deny or unknown.
+- **Static crypto:** a binary that does not load the system libcrypto but carries OpenSSL,
+  BoringSSL or LibreSSL inside it is reported as a private crypto library that lexcipher cannot
+  see.
+- **Programs that load providers themselves** (`OSSL_PROVIDER_load`) are listed for information.
+- Output as text or JSON, `--out plan.json`, and `--fail-on deny|audit|any|never` for an exit
+  code a CI job can act on.
+
+### 2. `lexcipherctl guard plan | apply | status | rollback` acts per program
+
+The scan proposes one action for each finding. The plan is reviewed, and may be edited, before
+anything changes:
+
+| Action | What `guard apply` does |
+|---|---|
+| <span style="color:#B91C1C;font-weight:700">block</span> | Writes a [fapolicyd](https://github.com/linux-application-whitelisting/fapolicyd) rule in `/etc/fapolicyd/rules.d/`, runs `fagenrules` and reloads fapolicyd. The kernel (fanotify) then refuses to run the program or load the library. |
+| <span style="color:#B45309;font-weight:700">guard</span> | Writes a systemd drop-in for **that unit only**, with `Environment=LD_PRELOAD=…/liblexcipher_guard.so`, then reloads systemd and restarts the unit. |
+| <span style="color:#B45309;font-weight:700">relink</span> | Runs `patchelf --replace-needed` to a lexcipher shim, after a backup. **Refuses files owned by an RPM or deb package**: that would break `rpm -V` and be undone by the next update. |
+| <span style="color:#047857;font-weight:700">audit</span> | Nothing. The finding stays in the report. |
+
+- `--dry-run` prints every change without making it.
+- `apply` records every file it writes or changes in a state file under `/var/lib/lexcipher/`,
+  and `rollback` puts the host back exactly as it was. `status` lists what is applied.
+- `guard enable`, the global `/etc/ld.so.preload`, is **deprecated** and no longer the
+  documented path.
+
+A plan looks like this:
+
+```json
+{
+  "version": 1,
+  "generated_at": "2026-12-11T10:00:00Z",
+  "root": "/",
+  "policy": { "profile_id": "…", "epoch": 7 },
+  "findings": [
+    {
+      "path": "/usr/bin/legacy-app",
+      "kind": "legacy_import",
+      "symbols": ["MD5_Init", "MD5_Update", "MD5_Final"],
+      "algorithms": ["MD5"],
+      "decision": "deny",
+      "owner": "rpm",
+      "unit": "legacy-app.service",
+      "action": "block"
+    }
+  ]
+}
+```
+
+| Field | Values |
+|---|---|
+| `kind` | `legacy_import`, `static_crypto`, `loads_providers` |
+| `decision` | `allow`, `audit`, `deny`, `unknown` |
+| `owner` | `rpm`, `deb`, `none` |
+| `unit` | the systemd unit if known, otherwise `null` |
+| `action` | `block`, `guard`, `relink`, `audit` |
+
+### 3. Containers
+
+Scan the image in CI and fail the build:
+
+```sh
+lexcipherctl scan --root ./rootfs --policy policy.bin --fail-on deny
+```
+
+Nothing runs on the node, and an image that would call a denied legacy API is never built.
+
+### 4. Distributions
+
+| Distribution | fapolicyd | `block` |
+|---|---|---|
+| RHEL, AlmaLinux, Rocky, Fedora, Oracle Linux | Shipped and supported; trust comes from the RPM database ([Red Hat](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/security_hardening/assembly_blocking-and-allowing-applications-using-fapolicyd_security-hardening)) | Yes |
+| Debian | [Packaged](https://tracker.debian.org/pkg/fapolicyd), disabled after install; newer versions trust deb packages | Yes, once enabled |
+| Ubuntu | In [universe](https://packages.ubuntu.com/noble/fapolicyd) | Yes, not vendor-supported |
+| SUSE | Not verified yet | To check |
+| Alpine, Wolfi | Not available | No: use the CI scan |
+
+<Aside title="For OPENSSL_CONF and OPENSSL_MODULES">
+These are covered by controls outside lexcipher, which these docs describe. OpenSSL reads both
+variables with `secure_getenv`, which returns nothing when `AT_SECURE` is set. SELinux sets it on
+a domain transition unless the policy grants `noatsecure`, so a confined service ignores them. In
+Kubernetes, an admission policy can refuse pods that set them.
+</Aside>
+
+## Consequences
+
+- **No lexcipher code in every process.** By default only the provider runs, loaded through
+  `openssl.cnf` like any other provider. Interception becomes an explicit exception for one
+  program, with a name, a file and a rollback.
+- **Prevention before running.** With `block`, fapolicyd decides, and security teams already
+  accept it. It also covers what the preload never could: programs with a statically linked
+  OpenSSL.
+- **An inventory for free.** The report lists which programs use which crypto APIs.
+- **Gap: `dlsym` at run time.** A program that looks up a legacy function by name while running
+  (Python `ctypes`, for example) does not show in its imports, so a static scan cannot see it.
+- **Gap: programs change.** The scan has to run again on package updates (a dnf or apt hook)
+  and in CI for every image.
+- **Work:** the symbol generator, the scanner, the plan format, the four actions with state and
+  rollback, tests on EL10 with fapolicyd running, and these docs.
+
+## Alternatives considered
+
+| Option | Why not, or not yet |
+|---|---|
+| Keep the global preload | Rejected by reviewers and flagged by EDRs (T1574.006). |
+| eBPF uprobes on the legacy symbols | No injection, and it would see internal and static calls. But changing a user function's registers or return value from a uprobe arrived in [Linux 6.18](https://lwn.net/Articles/1032282/), and EL10 runs 6.12. [Killing from a uprobe](https://www.elastic.co/security-labs/signaling-from-within-how-ebpf-interacts-with-signals) is not verified to stop the function before it runs, and it needs a privileged BPF daemon. **Kept as a possible later option.** |
+| A patched libcrypto | Blocks everything, but it is a fork ([0001](/docs/decisions/0001-wrapper-provider-not-fork/)) and must follow every distribution erratum. |
+| A filter library (`DT_FILTER`, `DT_AUXILIARY`) | glibc's support is incomplete ([glibc bug 27977](https://inbox.sourceware.org/glibc-bugs/bug-27977-131@http.sourceware.org%2Fbugzilla%2F/t/)). |
+| Wait for OpenSSL 4.0 | It [removed](https://docs.openssl.org/4.0/man7/ossl-removed-api/) ENGINE and SSLv3, but the low-level APIs are still only deprecated. |
+| Detect imports inside the provider at load time | No injection, but it cannot stop a single call, only fail the whole process, and it misses `dlsym`. |
+
+## Related
+
+- [The legacy-API guard](/docs/openssl/guard/)
+- [0001: wrap stock OpenSSL, never fork it](/docs/decisions/0001-wrapper-provider-not-fork/)
+- [0009: fail closed](/docs/decisions/0009-fail-closed-semantics/)
+- [0022: a `null` guard provider](/docs/decisions/0022-null-guard-and-encoder-export/)
+- [0024: full OpenSSL coverage](/docs/decisions/0024-full-openssl-coverage-registry-v2/)
