@@ -1,0 +1,176 @@
+---
+title: Audit events
+description: 'What the provider and the guard report, the event format, lexcipher-auditd, the hash-chained log, metrics and the systemd unit.'
+sidebar:
+  order: 6
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Steps } from '@astrojs/starlight/components';
+import AuditFlow from '../../../components/diagrams/openssl/AuditFlow.astro';
+
+<DeebSays title="In short">
+Every process that uses OpenSSL sends one small JSON datagram per decision worth recording. `lexcipher-auditd` stamps it with the sender's real pid and uid, prints it for journald, appends it to a tamper-evident chain and counts it for Prometheus. If nobody is listening, the event is dropped and counted; cryptography never waits.
+</DeebSays>
+
+<AuditFlow />
+
+## When an event is sent
+
+| `decision` | Sent when | `rule` |
+|---|---|---|
+| `loaded` | The provider initialised with this policy | `provider` |
+| `audit_use` | An algorithm whose table mode is `audit` was used (from `newctx`) | `table` |
+| `audit_pass` | A rule in `audit` mode was violated; the operation went on | the rule, e.g. `rsa.sign` |
+| `enforce_deny` | A rule in `enforce` mode was violated; the operation failed | the rule, e.g. `ec.keygen` |
+| `init_failed` | The provider or the guard refused to start | — (see `reason`) |
+
+Rule names in events: `rsa.keygen`, `rsa.sign`, `rsa.verify`, `rsa.asym_cipher`, `ec.keygen`, `ec.sign`, `ec.verify`, `ec.keyexch`, `dh.keygen`, `dh.keyexch`, `pbkdf2`, `hmac`, `x509.chain_signature` (guard), and the class label (`tls_group`, `tls_sigalg`) for TLS capability filtering with `op: "tls-capability"`.
+
+An allowed operation sends nothing.
+
+## The event
+
+One JSON object per datagram, version `1`:
+
+```json
+{"v":1,"ts":1765360000,"pid":4242,"profile":"example-strict","epoch":1,
+ "op":"sign","alg":"RSA","decision":"enforce_deny","rule":"rsa.sign",
+ "violation":"KeyTooSmall","observed":2048,"required":3072,
+ "exe":"/usr/bin/openssl"}
+```
+
+| Field | Meaning |
+|---|---|
+| `v` | Event format version, `1` |
+| `ts` | Unix seconds, from the sending process |
+| `pid` | The sender's pid, as the process claims it |
+| `profile`, `epoch` | The policy that decided |
+| `op` | `load`, `keygen`, `sign`, `verify`, `derive`, `mac`, `encrypt`, `decrypt`, `tls-capability`, or the class for `audit_use` … |
+| `alg` | The algorithm's name |
+| `decision`, `rule` | See the table above |
+| `violation`, `observed`, `required` | When a rule was violated: `KeyTooSmall`, `KeyTooLarge`, `ExponentTooSmall`, `PaddingNotAllowed`, `DigestNotAllowed`, `AlgorithmAudited`, `CurveNotAllowed`, `IterationsTooLow`, `SaltTooShort`, `DigestTooWeak`, `KeyTooShort`, with the numbers it was judged on |
+| `prov` | `"lexcipher-pkcs11"` when the key is in a PKCS#11 token; absent for software keys |
+| `exe` | The sending executable |
+
+A refused start is reported as:
+
+```json
+{"v":1,"ts":1765360000,"kind":"init_failed","pid":4242,"op":"load","alg":"policy",
+ "decision":"init_failed","reason":"/etc/lexcipher/policy.bin: policy expired (not_after)",
+ "exe":"/usr/sbin/nginx"}
+```
+
+## Sending: never in the way
+
+- Events go to the datagram socket `/run/lexcipher/audit.sock`. The socket is **non-blocking**: if no collector listens, or its queue is full, the event is dropped and counted. The provider reconnects on the next event, so a collector that starts later still gets events.
+- **Dedup:** identical events (operation, algorithm, decision, rule, violation kind, token or not) are suppressed for `audit.dedup_window_sec` seconds (default 300).
+- **Rate limit:** at most `audit.max_events_per_min` events per process per minute (default 600; `0` means no limit).
+- `audit.enabled: false` in the policy turns events off.
+
+Both settings live in the policy's `audit:` section (see [Policy](/docs/policy/)). Development builds also print every event to stderr as `lexcipher-audit: {…}`.
+
+## lexcipher-auditd
+
+```sh
+lexcipher-auditd run [--socket P] [--log P] [--metrics P]
+lexcipher-auditd verify <log>
+```
+
+`run` binds the socket (default `/run/lexcipher/audit.sock`) with mode `0666` (every process that uses OpenSSL must be able to report, whatever its uid) and `SO_PASSCRED`, so each datagram carries the **kernel-verified** sender. To each event it adds:
+
+| Field | |
+|---|---|
+| `recv_ms` | Receive time, Unix milliseconds |
+| `peer_pid`, `peer_uid` | The sender's pid and uid, as the kernel saw them |
+| `pid_mismatch` | `true` when the claimed `pid` differs from `peer_pid` |
+
+A datagram that is not a version-1 lexcipher event is recorded as `{"kind":"malformed","len":N,…}`. The daemon never writes to the socket: a slow or dead collector can only mean dropped events, never slower crypto.
+
+### Outputs
+
+- **stdout:** every event as one JSON line, which journald collects under systemd.
+- **`--log P`:** an append-only, hash-chained file. Each line is `{"seq":N,"prev":"<hash of the previous line>","event":{…},"hash":"…"}`, where `hash = SHA-384(prev ‖ "\n" ‖ the line without its hash)`. The first `prev` is 96 zeros. When the daemon restarts it continues the chain from the last line.
+- **`--metrics P`:** a Prometheus text file for the node_exporter textfile collector, rewritten atomically every 2 seconds and at exit:
+
+  ```text
+  lexcipher_events_total{profile="example-strict",decision="enforce_deny",op="sign",alg="RSA"} 3
+  lexcipher_events_malformed_total 0
+  lexcipher_events_pid_mismatch_total 0
+  ```
+
+### Checking the chain
+
+```sh
+lexcipher-auditd verify /var/log/lexcipher/audit.log
+```
+
+```text
+/var/log/lexcipher/audit.log: hash chain OK (1287 records)
+```
+
+`verify` recomputes the chain from the first line and stops at the first problem, with its line number:
+
+| Message | What happened |
+|---|---|
+| `hash mismatch (record modified)` | A line was edited |
+| `prev does not match the previous record (record removed or reordered)` | A line was deleted, inserted or moved |
+| `sequence gap: expected N, found M` | Records are missing |
+
+<Aside type="note" title="Tamper evidence, not tamper proof">
+A chain shows that a log was changed after it was written. Ship it off the host (journald forwarding, a log collector) if you need to show it was not replaced as a whole.
+</Aside>
+
+## The systemd unit
+
+The package installs `lexcipher-auditd.service`:
+
+```ini title="/usr/lib/systemd/system/lexcipher-auditd.service"
+[Unit]
+Description=lexcipher crypto policy audit collector
+# Start before services that use OpenSSL so their `loaded` events are not dropped.
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/lexcipher-auditd run --socket /run/lexcipher/audit.sock --log /var/log/lexcipher/audit.log --metrics /var/lib/node_exporter/textfile/lexcipher.prom
+RuntimeDirectory=lexcipher
+LogsDirectory=lexcipher
+Restart=always
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/node_exporter/textfile
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallFilter=@system-service
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=sysinit.target
+```
+
+(Shortened: the shipped unit also sets directory modes, `RestartSec`, `ProtectHome`, `PrivateTmp` and `LockPersonality`.)
+
+<Steps>
+
+1. Enable it:
+
+   ```sh
+   sudo systemctl enable --now lexcipher-auditd
+   ```
+
+2. Watch decisions live:
+
+   ```sh
+   journalctl -u lexcipher-auditd -f
+   ```
+
+3. Find who still uses something you plan to deny, while the rule is in `audit` mode:
+
+   ```sh
+   journalctl -u lexcipher-auditd -o cat | grep '"decision":"audit_pass"'
+   ```
+
+</Steps>

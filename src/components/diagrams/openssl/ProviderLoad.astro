@@ -1,0 +1,45 @@
+---
+/** What OSSL_provider_init does, in order, and what any failure leads to (fail closed). */
+const steps = [
+  { fill: '#FFEDD5', t: 'read policy.bin', l: ['O_NOFOLLOW + fstat', 'regular, root-owned', 'not g/w-writable', '/etc/lexcipher/'] },
+  { fill: '#DBEAFE', t: 'inner libctx', l: ['new_from_dispatch', 'load the backend:', 'default | fips', '(not in the parent)'] },
+  { fill: '#FEF3C7', t: 'verify', l: ['ECDSA P-384/SHA-384', 'run by the backend', 'against anchors', 'compiled in'] },
+  { fill: '#DBEAFE', t: 'build tables', l: ['deny → absent', 'rules → wrapped', 'TLS groups and', 'sigalgs filtered'] },
+  { fill: '#E3F4EC', t: 'serve', l: ['lexcipher-inner', '(backend PBKDF2)', 'audit event', '"loaded"'] },
+];
+const W = 188, G = 30, X0 = 22, Y = 74, H = 126;
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 372" xml:space="preserve" role="img" aria-label="Provider load: read policy.bin with strict file checks, create the inner library context with the default or fips backend, verify the ECDSA P-384 signature against compiled-in anchors, build filtered algorithm tables, then serve the application. Any failure refuses initialisation; the guard provider keeps OpenSSL from falling back to default, so no cryptography is available.">
+    <defs>
+      <filter id="pl-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="pl-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="pl-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B91C1C" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .pl-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .pl-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .pl-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .pl-box { stroke: #151515; stroke-width: 2.4; }
+      .pl-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="22" y="34" class="pl-lbl">OSSL_provider_init: ONCE PER LOAD, BEFORE THE APPLICATION GETS ANY ALGORITHM</text>
+    {steps.map((s, i) => <text x={X0 + i * (W + G) + 12} y={Y - 10} class="pl-lbl">{i + 1}</text>)}
+
+    <g filter="url(#pl-rough)">
+      {steps.map((s, i) => <rect class="pl-box" x={X0 + i * (W + G)} y={Y} width={W} height={H} rx="10" style={`fill:${s.fill}`}></rect>)}
+      {steps.slice(0, -1).map((s, i) => <path class="pl-ln" d={`M${X0 + i * (W + G) + W + 3} ${Y + H / 2} L${X0 + (i + 1) * (W + G) - 3} ${Y + H / 2}`} marker-end="url(#pl-ah)"></path>)}
+      <rect x="22" y="262" width="1056" height="52" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      {[0, 2, 3].map((i) => <path d={`M${X0 + i * (W + G) + W / 2} ${Y + H + 4} L${X0 + i * (W + G) + W / 2} 256`} fill="none" stroke="#B91C1C" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#pl-ahr)"></path>)}
+    </g>
+
+    {steps.map((s, i) => <text x={X0 + i * (W + G) + W / 2} y={Y + 28} class="pl-t" text-anchor="middle">{s.t}</text>)}
+    {steps.map((s, i) => s.l.map((l, j) => <text x={X0 + i * (W + G) + W / 2} y={Y + 54 + j * 19} class="pl-ts" text-anchor="middle">{l}</text>))}
+
+    <text x="550" y="293" class="pl-ts" text-anchor="middle" style="fill:#B91C1C;font-weight:700">any failure → init refused → the guard provider is active → no fallback to default: no crypto</text>
+    <text x="550" y="348" class="pl-lbl" text-anchor="middle">missing · unreadable · not root-owned · writable · bad or unknown signature · expired · not yet valid · wrong backend · OpenSSL too old</text>
+  </svg>
+  <figcaption>The provider is useful only after all five steps pass. Every failure has the same outcome: the provider refuses to load, and because the guard provider (<code>null</code> or <code>base</code>) is already active, libcrypto does not load <code>default</code> by itself.</figcaption>
+</figure>

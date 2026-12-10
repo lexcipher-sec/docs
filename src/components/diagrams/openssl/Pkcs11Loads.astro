@@ -1,0 +1,64 @@
+---
+/** Token keys: a second lexcipher load wraps pkcs11-provider; raw pkcs11 is refused. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 430" xml:space="preserve" role="img" aria-label="The application sees two lexcipher loads. lexcipher serves software keys, digests and random numbers from the default or fips backend. lexcipher-pkcs11 loads pkcs11-provider into its own private library context and serves the token's signature, decryption, key exchange, key management and store operations under the same rules, but never digests or random numbers. Raw pkcs11-provider in the application's context is refused by the guard.">
+    <defs>
+      <filter id="pk-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="19"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="pk-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .pk-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .pk-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .pk-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .pk-box { stroke: #151515; stroke-width: 2.4; }
+      .pk-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#pk-rough)">
+      <rect class="pk-box" x="22" y="150" width="170" height="100" rx="10" style="fill:#FFFFFF"></rect>
+      <rect class="pk-box" x="270" y="40" width="250" height="140" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="pk-box" x="270" y="220" width="250" height="140" rx="10" style="fill:#DBEAFE"></rect>
+      <rect x="590" y="40" width="250" height="110" rx="10" fill="#F1F5F9" stroke="#151515" stroke-width="2" stroke-dasharray="7 5"></rect>
+      <rect x="590" y="210" width="250" height="170" rx="10" fill="#FBF8F1" stroke="#B3261E" stroke-width="2" stroke-dasharray="7 5"></rect>
+      <rect class="pk-box" x="610" y="250" width="210" height="64" rx="8" style="fill:#FFEDD5"></rect>
+      <rect class="pk-box" x="910" y="236" width="168" height="92" rx="10" style="fill:#FEF3C7"></rect>
+      <path class="pk-ln" d="M192 186 C230 186 236 110 266 110" marker-end="url(#pk-ah)"></path>
+      <path class="pk-ln" d="M192 214 C230 214 236 290 266 290" marker-end="url(#pk-ah)"></path>
+      <path class="pk-ln" d="M520 110 L586 96" marker-end="url(#pk-ah)"></path>
+      <path class="pk-ln" d="M520 290 L606 284" marker-end="url(#pk-ah)"></path>
+      <path class="pk-ln" d="M820 282 L906 282" marker-end="url(#pk-ah)"></path>
+      <path d="M122 254 C122 400 220 404 260 404" fill="none" stroke="#B91C1C" stroke-width="2" stroke-dasharray="6 5"></path>
+      <rect x="262" y="384" width="290" height="40" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2"></rect>
+    </g>
+
+    <text x="107" y="194" class="pk-t" text-anchor="middle">application</text>
+    <text x="107" y="216" class="pk-ts" text-anchor="middle">pkcs11:… URI</text>
+    <text x="107" y="236" class="pk-ts" text-anchor="middle">or software key</text>
+
+    <text x="395" y="70" class="pk-t" text-anchor="middle">lexcipher</text>
+    <text x="395" y="96" class="pk-ts" text-anchor="middle">software keys</text>
+    <text x="395" y="116" class="pk-ts" text-anchor="middle">digests · RAND · TLS</text>
+    <text x="395" y="136" class="pk-ts" text-anchor="middle">provider=lexcipher</text>
+    <text x="395" y="250" class="pk-t" text-anchor="middle">lexcipher-pkcs11</text>
+    <text x="395" y="276" class="pk-ts" text-anchor="middle">hsm = hsm:pkcs11</text>
+    <text x="395" y="296" class="pk-ts" text-anchor="middle">sign · decrypt · derive</text>
+    <text x="395" y="316" class="pk-ts" text-anchor="middle">keymgmt · store</text>
+    <text x="395" y="336" class="pk-ts" text-anchor="middle">never DIGEST, RAND</text>
+
+    <text x="715" y="82" class="pk-t" text-anchor="middle">default | fips</text>
+    <text x="715" y="106" class="pk-ts" text-anchor="middle">inner libctx</text>
+    <text x="604" y="234" class="pk-lbl" style="fill:#B3261E">PRIVATE INNER LIBCTX</text>
+    <text x="715" y="278" class="pk-t" text-anchor="middle">pkcs11-provider</text>
+    <text x="715" y="300" class="pk-ts" text-anchor="middle">load-behavior early</text>
+    <text x="715" y="354" class="pk-lbl" text-anchor="middle">block-operations = digest</text>
+
+    <text x="994" y="272" class="pk-t" text-anchor="middle">token</text>
+    <text x="994" y="296" class="pk-ts" text-anchor="middle">HSM · SoftHSM</text>
+    <text x="994" y="314" class="pk-ts" text-anchor="middle">Kryoptic · NSS</text>
+
+    <text x="407" y="409" class="pk-ts" text-anchor="middle" style="fill:#B91C1C;font-weight:700">raw pkcs11: refused by the guard</text>
+  </svg>
+  <figcaption>The same module is loaded twice. The second load (<code>lexcipher-pkcs11</code>) puts pkcs11-provider where no application can reach it, and applies the same key size, padding, digest and curve rules to keys that never leave the token.</figcaption>
+</figure>

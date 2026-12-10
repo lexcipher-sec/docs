@@ -1,0 +1,97 @@
+---
+title: Fail closed and errors
+description: 'What an application sees when lexcipher refuses: a refused start, a missing algorithm, a denied operation, a guarded legacy call, and how to find out why with check-load.'
+sidebar:
+  order: 8
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+import ProviderLoad from '../../../components/diagrams/openssl/ProviderLoad.astro';
+
+<DeebSays title="In short">
+When in doubt, lexcipher says no. Without a valid policy a process gets no cryptography at all, never unchecked cryptography. When it says no, it says it through OpenSSL's own error queue, with the reason, the rule and the profile.
+</DeebSays>
+
+lexcipher never invents a new kind of failure. Every refusal is a failure the application already has to handle: a fetch that returns nothing, an `init` or `sign` that returns 0, a configuration that does not load.
+
+## Four ways to say no
+
+| What was refused | What the application sees | Error message (OpenSSL error data) |
+|---|---|---|
+| The whole policy (start-up) | The provider does not load; with the guard provider active, every fetch fails | `lexcipher: provider init refused: <reason>` |
+| An algorithm (table `deny`) | The fetch fails as if this OpenSSL did not implement the algorithm (`EVP_MD_fetch`, `EVP_CIPHER_fetch` … return `NULL`) | OpenSSL's own "unsupported" fetch error |
+| An operation (rule `enforce`) | `EVP_PKEY_keygen`, `EVP_PKEY_sign`, `EVP_DigestSignFinal`, `EVP_PKEY_derive`, `EVP_MAC_final` … return failure | `lexcipher: <op> with <alg> denied: <Violation> (observed N, required M) [rule <rule>, profile <id>]` |
+| A legacy API (guard) | The API's own failure value (`0`, `NULL`); `void` functions abort | `<API>: <what>: <why>` from library `lexcipher-guard` |
+
+Examples of the operation messages:
+
+```text
+lexcipher: sign with RSA denied: KeyTooSmall (observed 2048, required 3072) [rule rsa.sign, profile example-strict]
+lexcipher: RSA keygen denied: KeyTooSmall (observed 2048, required 3072) [rule rsa.keygen, profile example-strict]
+lexcipher: derive with PBKDF2 denied: IterationsTooLow (observed 1000, required 10000) [rule pbkdf2, profile example-strict]
+```
+
+In TLS, a group or signature algorithm the policy drops is simply never offered, so a peer that supports nothing else fails the handshake with the usual "no shared group" or "no shared signature algorithms" alerts.
+
+## A refused start
+
+<ProviderLoad />
+
+The provider refuses to initialise, and logs `init_failed` to [lexcipher-auditd](/docs/openssl/auditd/), for any of these reasons:
+
+| Reason (as in the error message) | Cause |
+|---|---|
+| `cannot open /etc/lexcipher/policy.bin: No such file or directory` | No policy installed |
+| `cannot open …: Too many levels of symbolic links` | The file is a symlink (opened with `O_NOFOLLOW`), e.g. a ConfigMap mounted as a directory |
+| `… is not a regular file` | A directory, device or pipe |
+| `… must be owned by root (uid N)` | Owned by another user |
+| `… is group/world writable (mode 666)` | Mode allows writes by others |
+| `… larger than 8192 bytes` | Not a policy |
+| `policy file too short`, `policy file too long`, `bad magic (not a LEXCIPHER file)`, `bad header length`, `bad payload length`, `file length does not match payload + signature` | Corrupted or truncated file |
+| `unsupported format version N` | Built by a `lexcipherctl` with another format version: rebuild it |
+| `signature algorithm None not accepted by this build` | An unsigned policy on a release build |
+| `signature verification failed` | Signed by a key that is not a compiled-in anchor, or modified after signing |
+| `reserved bytes not zero`, `invalid value in field …` | Corrupted (checked after the signature) |
+| `policy not yet valid (not_before)`, `policy expired (not_after)`, `policy has no not_after` | Outside the signed validity window |
+| `policy expects backend …, provider loaded …` | `backend` in `openssl.cnf` differs from the policy's |
+| `policy requires OpenSSL >= 3.5` | The running OpenSSL is older than the policy's `min_openssl` |
+| `built for OpenSSL 3.x, running on …` | The provider was built for another OpenSSL major version |
+| `missing 'backend = …' in the provider's openssl.cnf section` | Hand-written configuration without `backend` |
+| `policy path "…" must be a file below /etc/lexcipher/` | `policy =` points elsewhere |
+| `cannot load backend provider '…'` | The backend (for example the FIPS module) is not installed |
+| `more than 16 concurrent provider loads` | Too many library contexts loading lexcipher at once |
+
+Then the **guard provider** takes over: `[lexcipher_guard_sect] identity = null` (or `base`) is active, so libcrypto does not load `default` by itself, and every algorithm fetch fails. A typical symptom in a container is `inner_evp_generic_fetch:unsupported` for SHA-256 as well as for MD5.
+
+<Aside type="caution" title="Plan for it">
+An expired policy stops every OpenSSL program on the host. Renew policies well before `not_after` (`lexcipherctl status` shows the window), and test new policies with `apply`, which refuses to install a policy that would not load.
+</Aside>
+
+## check-load
+
+`lexcipherctl check-load` runs **exactly** the release provider's file-loader checks (`O_NOFOLLOW`, regular file, root owner, not group- or world-writable, bounded read), the framing, the signature check against the compiled-in trust anchors, and the semantic checks (validity window, `min_openssl`), and prints the precise reason:
+
+```sh
+lexcipherctl check-load [policy.bin] [--anchors FILE | --key PEM] [--allow-unsigned]
+```
+
+```text
+/etc/lexcipher/policy.bin: OK (profile example-strict, epoch 4, backend default, format v4)
+```
+
+- Without a path it checks `/etc/lexcipher/policy.bin`.
+- `--anchors FILE` checks against a file of anchors (the `LEXCIPHER_TRUST_ANCHORS` format) instead of the compiled-in ones; `--key PEM` against one key.
+- It uses anonymous pipes, no temporary files, so it works inside Pods with `readOnlyRootFilesystem: true`.
+
+Run it in the same container or Pod as the application: ownership and mode are what that process sees.
+
+## Other tools
+
+| Command | What it tells you |
+|---|---|
+| `lexcipherctl status` | What is installed: profile, epoch, backend, validity, whether a rollback target exists |
+| `lexcipherctl inspect policy.bin` | Everything inside a policy: header, every class with its allowed, audited and denied algorithms, every rule. Does **not** verify the signature |
+| `lexcipherctl verify policy.bin --key key.pem` | Whether the signature is valid for this public key |
+| `openssl list -providers` | Which providers are active: lexcipher and its guard, never `default` or `fips` |
+| `openssl errstr`, `ERR_print_errors_fp` | The full error queue, with lexcipher's message |

@@ -1,0 +1,183 @@
+---
+title: Install
+description: 'Install lexcipher-openssl from a release package, the container image or a tarball, check what you downloaded, or try it from source without root.'
+sidebar:
+  order: 2
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Steps, Tabs, TabItem, FileTree } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Install the package, then install a signed policy with `lexcipherctl apply`. The package alone changes nothing: no provider is activated and the guard stays off until you turn it on.
+</DeebSays>
+
+## Requirements
+
+- Linux, `x86_64` or `aarch64`.
+- OpenSSL **3.5 or later** (the RPM depends on `openssl-libs >= 1:3.5`, the DEB on `libssl3t64 (>= 3.5)`).
+- PKCS#11 token keys need OpenSSL 3.2 or later and [pkcs11-provider](https://github.com/latchset/pkcs11-provider) (see [PKCS#11 and HSMs](/docs/openssl/pkcs11/)).
+
+## From a release
+
+Every [release](https://github.com/lexcipher-sec/lexcipher-openssl/releases) has packages for both architectures:
+
+<Tabs>
+<TabItem label="EL10">
+AlmaLinux, Rocky Linux or RHEL 10:
+
+```sh
+sudo dnf install ./lexcipher-<version>-1.x86_64.rpm      # or .aarch64.rpm
+```
+</TabItem>
+<TabItem label="Debian 13">
+```sh
+sudo apt install ./lexcipher_<version>_amd64.deb         # or _arm64.deb
+```
+</TabItem>
+<TabItem label="Container">
+```sh
+docker pull ghcr.io/lexcipher-sec/lexcipher-openssl:<version>
+```
+The image's entry point is `lexcipherctl`; see [below](#the-container-image).
+</TabItem>
+<TabItem label="Other Linux">
+For any Linux with OpenSSL 3.5 or later:
+
+```text
+lexcipher-<version>-linux-<arch>-<distro>.tar.gz
+```
+</TabItem>
+</Tabs>
+
+### Check what you downloaded
+
+Every file has a SHA-256 in `SHA256SUMS` and a build provenance attestation:
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify lexcipher-<version>-1.x86_64.rpm -R lexcipher-sec/lexcipher-openssl
+```
+
+### What the package installs
+
+<FileTree>
+- usr/
+  - lib64/ossl-modules/**lexcipher.so** the provider (OpenSSL's modules directory)
+  - lib/lexcipher/**liblexcipher_guard.so** the legacy-API guard, off by default
+  - bin/
+    - **lexcipherctl** policy compiler and installer
+    - **lexcipher-auditd** audit collector
+  - lib/systemd/system/lexcipher-auditd.service
+  - share/doc/lexcipher/
+    - examples/ strict.yaml, transitional.yaml, dev.yaml
+    - README.md
+- etc/
+  - lexcipher/ the policy directory (mode 0755), empty until `lexcipherctl apply`
+</FileTree>
+
+The modules directory is the distribution's OpenSSL modules path (`/usr/lib64/ossl-modules/` on EL10).
+
+<Aside type="caution" title="Release builds accept only release-signed policies">
+A release provider only loads policies signed by the lexcipher-sec release key, whose public key is compiled in. To enforce **your own** policies, build from source with your own trust anchor:
+
+```sh
+lexcipherctl anchor my-policy-signing-key.pem > my-anchors.hex   # prints the hex line
+LEXCIPHER_TRUST_ANCHORS=$PWD/my-anchors.hex cargo build --release
+```
+
+Release builds have no test hooks: they read the policy only from `/etc/lexcipher/`, and `tools/check-release-so.sh` checks in CI that no test hook or TEST-ONLY anchor made it into a release library.
+</Aside>
+
+## After installing
+
+<Steps>
+
+1. Write a policy, or start from `/usr/share/doc/lexcipher/examples/strict.yaml`. See [Policy](/docs/policy/).
+
+2. Compile and sign it:
+
+   ```sh
+   lexcipherctl build policy.yaml --out policy.bin --sign-key signing-key.pem
+   ```
+
+3. Install it. `apply` checks it with a smoke test first and keeps the previous policy for `rollback`:
+
+   ```sh
+   sudo lexcipherctl apply policy.yaml --policy policy.bin
+   ```
+
+   See [Apply and roll back](/docs/openssl/apply/).
+
+4. Start the audit collector:
+
+   ```sh
+   sudo systemctl enable --now lexcipher-auditd
+   ```
+
+5. Optional: turn on the legacy-API guard for new processes. It requires an installed policy:
+
+   ```sh
+   sudo lexcipherctl guard enable
+   ```
+
+   See [The legacy-API guard](/docs/openssl/guard/).
+
+</Steps>
+
+## The container image
+
+`ghcr.io/lexcipher-sec/lexcipher-openssl:<version>` is AlmaLinux 10 minimal with the release RPM installed, and `lexcipherctl` as its entry point. Use it to validate and build policies in CI:
+
+```sh
+docker run --rm -v "$PWD:/w" -w /w ghcr.io/lexcipher-sec/lexcipher-openssl:<version> validate policy.yaml
+```
+
+To add the provider and the guard to another EL10 image, copy them out of it:
+
+```dockerfile
+COPY --from=ghcr.io/lexcipher-sec/lexcipher-openssl:<version> /usr/lib64/ossl-modules/lexcipher.so /usr/lib64/ossl-modules/
+COPY --from=ghcr.io/lexcipher-sec/lexcipher-openssl:<version> /usr/lib/lexcipher/ /usr/lib/lexcipher/
+```
+
+then install a signed policy in that image (`lexcipherctl apply --root` works for image builds) and run `lexcipherctl guard enable` there. For Pods, see [Containers and Kubernetes](/docs/openssl/kubernetes/).
+
+## Try it from source
+
+This needs Linux, Rust 1.88 or later, and OpenSSL 3.5 or later with headers (`openssl-devel` or `libssl-dev`). It uses a **development** build and the repository's test-only signing key. It needs no root and changes no system configuration.
+
+<Steps>
+
+1. Build the development provider and `lexcipherctl` against the test anchor:
+
+   ```sh
+   git clone https://github.com/lexcipher-sec/lexcipher-openssl && cd lexcipher-openssl
+   export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex
+   cargo build -p lexcipher-provider --features dev -p lexcipherctl
+   ```
+
+2. Compile the `strict` example into a signed `policy.bin`, and generate an `openssl.cnf` that loads the provider:
+
+   ```sh
+   target/debug/lexcipherctl build examples/strict.yaml --out /tmp/policy.bin \
+       --sign-key tests/keys/TEST-ONLY-policy-signing.pem
+   target/debug/lexcipherctl gen openssl-cnf examples/strict.yaml \
+       --module $PWD/target/debug/liblexcipher_provider.so > /tmp/lexcipher.cnf
+   ```
+
+3. Point OpenSSL at them and try a few calls:
+
+   ```sh
+   export OPENSSL_CONF=/tmp/lexcipher.cnf LEXCIPHER_TEST_POLICY_PATH=/tmp/policy.bin
+   echo hi | openssl dgst -sha256                                # allowed
+   echo hi | openssl dgst -md5                                   # denied
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048  # denied: strict requires 3072
+   ```
+
+</Steps>
+
+`LEXCIPHER_TEST_POLICY_PATH` exists only in development builds (`--features dev`). A development build also accepts unsigned policies and a policy owned by the user running it, and prints every audit event to stderr (`lexcipher-audit: {…}`); a release build does none of these.
+
+<Aside type="danger">
+Never use the `TEST-ONLY` keys, the `dev` feature or a development build on a real host.
+</Aside>

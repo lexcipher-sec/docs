@@ -1,0 +1,98 @@
+---
+title: The legacy-API guard
+description: 'lexcipher-guard: applying the policy to OpenSSL legacy APIs, and closing the ways a process could step around the provider.'
+sidebar:
+  order: 5
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+import GuardPaths from '../../../components/diagrams/openssl/GuardPaths.astro';
+
+<DeebSays title="In short">
+The provider sees everything that goes through providers. `liblexcipher_guard.so` covers what does not: OpenSSL's old low-level APIs, and the tricks that would make a process load `default` or ignore the lexcipher configuration. It is preloaded into every process and judges with the same `policy.bin`.
+</DeebSays>
+
+## Why it exists
+
+OpenSSL 3 still implements its deprecated low-level APIs inside libcrypto, **outside every provider**: `MD5_Init`, `HMAC_Init_ex` with a short key, `AES_set_encrypt_key(…, 128, …)` or `RSA_generate_key_ex(…, 2048, …)` work even under a deny policy, and under the stock FIPS provider too. Any program can also load the `default` provider itself, set `OPENSSL_CONF=/dev/null`, or create a private library context that falls back to `default`.
+
+<GuardPaths />
+
+## Turning it on
+
+```sh
+sudo lexcipherctl guard enable     # requires an installed policy
+sudo lexcipherctl guard status     # guard: enabled | disabled
+sudo lexcipherctl guard disable
+```
+
+```text
+guard enabled: /usr/lib/lexcipher/liblexcipher_guard.so in /etc/ld.so.preload (new processes only)
+```
+
+`enable` adds the library to `/etc/ld.so.preload` (written to a temporary file and renamed, because a half-written `ld.so.preload` breaks every `exec`). It affects **new** processes only: restart services after enabling or disabling. `--root DIR` works on an image root; `--lib P` names another library path (it must be absolute).
+
+The guard does not link libcrypto. Every OpenSSL function it calls is resolved at run time, so a process that never loads OpenSSL pays nothing beyond the `getenv` and `dlsym` shims, and a host where lexcipher is not configured keeps working (`openssl` still works without a lexcipher configuration).
+
+## What it does
+
+### Legacy APIs
+
+Legacy digest, HMAC, symmetric key-setup, RSA, EC (ECDSA, ECDH), DSA and DH functions are checked against the same policy: the same table modes, and the same RSA, EC, DH and HMAC rules as the provider, with the same audit events. A denied call fails the way that API reports failure (`0`, `NULL`) and leaves a `lexcipher-guard` entry on the OpenSSL error queue.
+
+The few `void` key-setup functions that cannot report failure (for example `RC4_set_key`) **stop the process** instead of running a denied primitive:
+
+```text
+lexcipher-guard: RC4_set_key is denied by the crypto policy and cannot report errors; aborting
+```
+
+Low-level key setup (`AES_set_encrypt_key` …) only knows the cipher family and key size, not the mode: it is allowed when any mode of that family and size is allowed.
+
+### Providers
+
+`OSSL_PROVIDER_load`, `try_load` and their `_ex` forms are limited to an allowlist: `lexcipher`, `lexcipher-pkcs11`, `base`, `null`, and the names listed in `/etc/lexcipher/providers.allow`. A provider that reports itself as OpenSSL's default, legacy or FIPS provider, or as raw pkcs11-provider, is unloaded again whatever name it was loaded under. `OSSL_PROVIDER_add_builtin` and `OSSL_PROVIDER_set_default_search_path` are refused, and so are loads by module path.
+
+Library contexts created **by providers** (`OSSL_LIB_CTX_new_from_dispatch`, `_new_child`, such as lexcipher's own inner context) are exempt.
+
+### Configuration
+
+- `OPENSSL_CONF` is pinned to `/etc/lexcipher/openssl.cnf` when that file exists; otherwise it is unset, so OpenSSL uses its built-in default file (which `apply` configures on EL).
+- `OPENSSL_MODULES`, `OPENSSL_ENGINES` and `OPENSSL_CONF_INCLUDE` are unset, so a provider named `lexcipher` can only come from the system modules directory.
+- `OPENSSL_INIT_NO_LOAD_CONFIG`, `OPENSSL_INIT_set_config_filename` and `OPENSSL_no_config` are ignored.
+- A new application library context loads the pinned configuration immediately, so it never falls back to `default`.
+- If an application loads a configuration file itself and that activates `default`, `legacy` or `fips`, the process is stopped (an activated provider cannot safely be taken back):
+
+  ```text
+  lexcipher-guard: <file>: configuration activated 'default', which bypasses the crypto policy; aborting
+  ```
+
+### dlsym and engines
+
+`dlsym` itself is interposed, so `dlopen` + `dlsym` callers (Python `ctypes`, JNI, plugin loaders) get the guarded entry point instead of libcrypto's. `ENGINE_by_id` is refused.
+
+### Certificate chains
+
+`x509.chain_signature` restricts the digests used to sign certificates in a verified chain. The guard checks it in `X509_verify_cert` for every certificate in the chain except the trust anchor (trusted by configuration, RFC 5280 §6.1) and except digestless signature algorithms (Ed25519, Ed448, ML-DSA, SLH-DSA). TLS handshake signatures stay governed by `tls.signature_algorithms`. Internal libcrypto callers (`CMS_verify`, `PKCS7_verify`, `OCSP_basic_verify`) bind locally and are not interposed.
+
+## Without a valid policy
+
+The guard loads and verifies `policy.bin` itself, once per process on the first guarded call, with the same file checks, the same signature check and the compiled-in anchors. Without a valid policy every guarded legacy call fails (fail closed), and it says so once:
+
+```text
+lexcipher-guard: legacy OpenSSL APIs disabled: <reason>
+```
+
+The same `init_failed` event the provider sends goes to `lexcipher-auditd`.
+
+## Limits
+
+<Aside type="caution" title="A guard, not a sandbox">
+The guard cannot reach a program with its own statically linked OpenSSL (for example some Python builds and wheels that bundle OpenSSL), a program that issues raw system calls or carries its own crypto code, or code that deliberately unhooks it from inside the process. `dlvsym` lookups are not interposed. Treat it as a guard against accidental and casual use of weak crypto.
+</Aside>
+
+How much of libcrypto's calls **to itself** are interposed depends on how the distribution linked it: Fedora and EL bind them inside the library; Debian and Ubuntu call most exported functions through the PLT. While the guard is doing its own work (loading and verifying the policy, judging a call), every hook on that thread forwards unchanged, and so do hooks reached while a provider builds its own context. CI runs the guard suite on EL10, Wolfi (OpenSSL 3.6 and 4.0) and Debian 13.
+
+## Tested
+
+`tests/integration/guard.sh` builds a C program (`tests/integration/guard.c`) and runs Python checks for every legacy path and bypass, **with and without** the guard, so the suite also proves each path really is open without it. See [Examples](/docs/openssl/examples/#python).

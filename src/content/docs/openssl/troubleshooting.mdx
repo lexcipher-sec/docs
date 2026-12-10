@@ -1,0 +1,97 @@
+---
+title: Troubleshooting
+description: 'Symptoms, the messages behind them, and what to do: no crypto at all, a denied algorithm, apply failures, the guard, PKCS#11 and audit.'
+sidebar:
+  order: 12
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Start with three commands: `lexcipherctl check-load` (will the policy load?), `openssl list -providers` (is lexcipher the one in charge?), and the audit log (what was refused, by which rule?). Nearly every problem shows up in one of them.
+</DeebSays>
+
+## First checks
+
+```sh
+sudo lexcipherctl check-load            # the provider's own loader and signature checks
+lexcipherctl status                     # profile, epoch, validity window
+openssl list -providers                 # lexcipher + guard; never default or fips
+journalctl -u lexcipher-auditd -o cat | tail   # recent decisions, including init_failed
+```
+
+## Every OpenSSL program fails, even SHA-256
+
+The provider refused to start, and the guard provider is keeping `default` away (fail closed). OpenSSL errors mention `inner_evp_generic_fetch:unsupported` for everything. `check-load` prints the reason; the `init_failed` audit event has it in `reason`.
+
+| Reason | Fix |
+|---|---|
+| `cannot open /etc/lexcipher/policy.bin: No such file or directory` | Install a policy with `lexcipherctl apply` |
+| `policy expired (not_after)` | Build, sign and `apply` a new policy with a higher epoch. Renew before expiry next time |
+| `policy not yet valid (not_before)` | The host clock is behind, or the policy was built on a host whose clock is ahead |
+| `signature verification failed` | The policy was signed with a key the provider does not trust. Release builds trust only the release key; sign with the key whose anchor your build has |
+| `signature algorithm None not accepted by this build` | An unsigned policy (`--unsigned`) on a release build. Sign it |
+| `unsupported format version N` | Rebuild the policy with the `lexcipherctl` from the same release as the provider |
+| `policy expects backend …, provider loaded …` | `backend` in the YAML and in `openssl.cnf` differ; regenerate the configuration from the same YAML |
+| `cannot load backend provider 'fips'` | The FIPS module is not installed, or not configured |
+| `must be owned by root`, `group/world writable`, `Too many levels of symbolic links` | The file's owner, mode or type. In Pods see [Containers and Kubernetes](/docs/openssl/kubernetes/) |
+| `built for OpenSSL 3.x, running on …` | The provider package does not match the installed OpenSSL |
+
+To get cryptography back quickly, `sudo lexcipherctl rollback` returns to the previous policy. There is no supported way to "just disable" the policy on a host where it is installed: that is the point of failing closed.
+
+## One algorithm or key is refused
+
+1. Find the rule: the error message names it, `[rule rsa.sign, profile …]`, and so does the `enforce_deny` audit event.
+2. Check the policy: `lexcipherctl inspect /etc/lexcipher/policy.bin` lists every allowed, audited and denied algorithm per class and every rule with its numbers.
+3. Decide: if the use is legitimate, change the YAML, raise the epoch, rebuild and `apply`. To learn first, put the rule in `mode: audit`; the operation goes on and `audit_pass` events show who uses it.
+
+<Aside type="note" title="Known breakages">
+`lexcipherctl validate` and `build` warn about denials known to break common software: `AES-256-CBC` (OpenSSL's TLS session-ticket encryption), `SHA1` (tools that use SHA-1 as an identifier, such as apk-tools 2.x) and `SHA2-224` (for example pip).
+</Aside>
+
+## A TLS peer cannot connect
+
+- **No shared group or signature algorithm:** the policy's `tls.groups` or `tls.signature_algorithms` do not overlap the peer's. The provider drops unlisted groups and provider signature algorithms when `tls.mode` is `enforce`; `tls-capability` events in `audit` mode show what would be dropped.
+- **Protocol or cipher suite:** set by the generated configuration (`MinProtocol`, `CipherString`, `Ciphersuites`) or, on EL, by the `LEXCIPHER` crypto-policies module (`update-crypto-policies --show` should end in `:LEXCIPHER`).
+- **A whole group list ignored:** on OpenSSL 3.3 and later the generated lists prefix each name with `?`, so a name this build lacks is skipped. Make sure the profile's `min_openssl` is at least `3.3` to get that.
+
+## apply fails
+
+| Message | Meaning |
+|---|---|
+| `… is profile X epoch N, but the YAML is X epoch M — rebuild the policy` | The `policy.bin` was built from another version of the YAML |
+| `… is unsigned (release providers refuse it; --allow-unsigned for dev hosts)` | Sign it |
+| `installed policy is X epoch N; refusing epoch M (epochs only go up …)` | Raise `epoch` in the YAML and rebuild |
+| `smoke test with the staged policy failed — nothing installed:` | The new policy would not give SHA-256 or random bytes through lexcipher. OpenSSL's error follows |
+| `post-install check failed, rolled back:` | The policy works on its own, but not with the system configuration (for example another drop-in activates a provider) |
+| `update-crypto-policies failed, rolled back:` | crypto-policies refused the `LEXCIPHER` module |
+| `raw pkcs11-provider is still active in the system configuration …` (post-check) | Something re-activates pkcs11-provider; see [PKCS#11 and HSMs](/docs/openssl/pkcs11/#enterprise-linux) |
+
+## The guard
+
+| Symptom | Cause |
+|---|---|
+| `lexcipher-guard: legacy OpenSSL APIs disabled: <reason>` on stderr | No valid policy for the guard: every guarded legacy call fails. Same reasons as above |
+| A process stops with `… is denied by the crypto policy and cannot report errors; aborting` | A `void` legacy key-setup function (for example `RC4_set_key`) was called with a denied algorithm |
+| A process stops with `configuration activated 'default', which bypasses the crypto policy; aborting` | The application loaded its own configuration file that activates `default`, `legacy` or `fips` |
+| `provider not allowed by lexcipher-guard` | An explicit provider load outside the allowlist. Add the name to `/etc/lexcipher/providers.allow` only if it really must load |
+| Nothing changes after `guard enable` | It applies to **new** processes; restart the services |
+| A program seems unaffected | It may carry its own statically linked OpenSSL (`ldd` does not show `libcrypto`) |
+
+## PKCS#11
+
+| Symptom | Cause |
+|---|---|
+| Token keys not found with `backend: fips` | `fips=yes` hides non-FIPS providers. Use `--pkcs11-assume-fips` only if the token is FIPS-validated |
+| `cannot load pkcs11-provider '…' (check pkcs11-module-path and the token)` | Wrong module path, or the token is not initialised |
+| `hsm:pkcs11 needs OpenSSL 3.2 or later (OSSL_PROVIDER_load_ex)` | OpenSSL too old |
+| SoftHSM crashes at exit on Debian 13 | Use `--pkcs11-quirks no-deinit` |
+| Loading fails beyond about 7 library contexts | A process-wide slot limit; fails closed |
+
+## Audit events are missing
+
+- Is `lexcipher-auditd` running, and does `/run/lexcipher/audit.sock` exist? Events sent while nobody listens are dropped, not queued.
+- Is `audit.enabled: true` in the policy?
+- Identical events are suppressed for `audit.dedup_window_sec` (default 300 s), and each process sends at most `audit.max_events_per_min` (default 600) per minute.
+- An allowed operation sends no event; only `audit_use`, `audit_pass`, `enforce_deny`, `loaded` and `init_failed` do.

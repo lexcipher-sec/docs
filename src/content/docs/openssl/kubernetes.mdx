@@ -1,0 +1,97 @@
+---
+title: Containers and Kubernetes
+description: 'Which ways of delivering policy.bin to a container or Pod pass the provider loader checks, tested on a kind cluster.'
+sidebar:
+  order: 9
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+The provider only reads a regular, root-owned, not writable `policy.bin`, opened without following symlinks. In a Pod that rules out some common ways of mounting files. Bake the policy into the image, or mount a single file with `subPath`; check the result with `lexcipherctl check-load` inside the Pod.
+</DeebSays>
+
+The provider's loader opens `/etc/lexcipher/policy.bin` with `O_NOFOLLOW` and requires, on the open file: a **regular file**, **owned by root (uid 0)**, **not group- or world-writable**. These checks do not depend on the user the process runs as, so they work for non-root Pods and arbitrary UIDs, but they do refuse some Kubernetes volume layouts.
+
+## What passes and what does not
+
+`tests/k8s/run.sh` checks every case below in CI on a kind cluster, with a non-root Pod (uid 1001), a release-mode loader and `lexcipherctl check-load`:
+
+| # | Delivery | Result | Why |
+|---|---|---|---|
+| 1 | **Policy in the image**, root-owned, `0644` | ✅ loads | Recommended |
+| 2 | `ConfigMap` with `subPath`, `readOnly`, `defaultMode: 0444` | ✅ loads | A single file, owned by root |
+| 3 | `Secret` with `subPath` and `fsGroup` | ✅ loads | Group read only, never write |
+| 4 | `ConfigMap` mounted as the **directory** `/etc/lexcipher` | ❌ refused | `policy.bin` is a symlink into `..data/`: `Too many levels of symbolic links` |
+| 5 | A non-root init container copies the policy into an `emptyDir` | ❌ refused | Owned by uid 1001: `must be owned by root (uid 1001)` |
+| 6 | `ConfigMap` with `defaultMode: 0666` | ❌ refused | `group/world writable (mode 666)` |
+| 7 | `hostPath`, root-owned `0644` on the node | ✅ loads | Works, but ties the Pod to the node: last resort |
+| 8 | `hostPath`, owned by a non-root user on the node | ❌ refused | `must be owned by root (uid 1001)` |
+| 9 | OpenShift `restricted-v2` style: arbitrary UID, group 0, `Secret` with `subPath` | ✅ loads | |
+| 10 | `image` volume: an OCI image that holds only the policy | ✅ loads | Mounted as a directory (containerd supports only directory subPaths for image volumes) |
+
+A refused policy is fail closed: the provider does not start, the guard provider keeps `default` from loading, and SHA-256 fails too, with `inner_evp_generic_fetch:unsupported`.
+
+## The recommended image
+
+The policy is baked into the image, root-owned, and the application runs as a non-root user:
+
+```dockerfile
+FROM docker.io/library/almalinux:10-minimal
+RUN microdnf -y install openssl && microdnf clean all
+COPY --chown=0:0 --chmod=0755 lexcipher.so /usr/lib64/ossl-modules/lexcipher.so
+COPY --chown=0:0 --chmod=0755 lexcipherctl /usr/bin/lexcipherctl
+COPY --chown=0:0 --chmod=0644 openssl.cnf  /usr/share/lexcipher/openssl.cnf
+COPY --chown=0:0 --chmod=0644 policy.bin   /etc/lexcipher/policy.bin
+ENV OPENSSL_CONF=/usr/share/lexcipher/openssl.cnf
+USER 1001
+```
+
+`openssl.cnf` is what `lexcipherctl gen openssl-cnf` writes (see [Configure OpenSSL](/docs/openssl/configure/)). The `lexcipher.so` and `lexcipherctl` can be copied from the release image (see [Install](/docs/openssl/install/#the-container-image)).
+
+## Mounting a single file
+
+```yaml
+spec:
+  securityContext: { runAsNonRoot: true, runAsUser: 1001 }
+  volumes:
+    - name: policy
+      configMap: { name: lexcipher-policy, defaultMode: 0444 }
+  containers:
+    - name: app
+      volumeMounts:
+        - name: policy
+          mountPath: /etc/lexcipher/policy.bin
+          subPath: policy.bin
+          readOnly: true
+```
+
+<Aside type="caution" title="subPath mounts do not update">
+Kubernetes does not refresh a `subPath` mount when the ConfigMap or Secret changes. A new policy reaches the Pod when the Pod is recreated, which is also when the processes in it would load it.
+</Aside>
+
+## Checking inside the Pod
+
+<Steps>
+
+1. Check the file exactly as the provider will:
+
+   ```sh
+   kubectl exec deploy/app -- lexcipherctl check-load
+   ```
+
+   ```text
+   /etc/lexcipher/policy.bin: OK (profile example-strict, epoch 4, backend default, format v4)
+   ```
+
+   It writes no temporary files, so it works with `readOnlyRootFilesystem: true`.
+
+2. Check that the policy is enforced:
+
+   ```sh
+   kubectl exec deploy/app -- sh -c 'echo hi | openssl dgst -sha256'   # works
+   kubectl exec deploy/app -- sh -c 'echo hi | openssl dgst -md5'      # refused
+   ```
+
+</Steps>

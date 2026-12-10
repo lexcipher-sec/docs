@@ -1,0 +1,76 @@
+---
+/** Three tiers: what the provider passes through, wraps, or checks, per function of an algorithm. */
+const tag = {
+  PASS: ['#E3F4EC', '#047857'],
+  WRAP: ['#FFEDD5', '#B45309'],
+  CHECK: ['#FEF3C7', '#B45309'],
+  ABSENT: ['#FBE3E1', '#B91C1C'],
+  REMOVED: ['#FBE3E1', '#B91C1C'],
+};
+const cols = [
+  {
+    title: 'T0 · pass-through',
+    sub: ['digests · ciphers · MACs · KDFs', 'RAND · KEM · encoders'],
+    rows: [
+      ['newctx(provctx)', "provctx is the backend's", 'PASS'],
+      ['init · update · final', 'backend function pointers', 'PASS'],
+      ['get / set_ctx_params', 'straight to the backend', 'PASS'],
+      ['encoders · decoders', 'store (default backend)', 'PASS'],
+      ['a denied algorithm', 'not in the table at all', 'ABSENT'],
+    ],
+  },
+  {
+    title: 'T1 · side table',
+    sub: ['RSA / ECDSA sigs · RSA enc', 'ECDH · DH · PBKDF2 · HMAC'],
+    rows: [
+      ['newctx', 'per-slot trampoline', 'WRAP'],
+      ['init(ctx, key)', 'record bits or curve', 'WRAP'],
+      ['set_ctx_params', 'PBKDF2 / HMAC facts', 'WRAP'],
+      ['sign · verify · derive', 'decide here, at the op', 'CHECK'],
+      ['*_SKEY entry points', 'opaque keys: removed', 'REMOVED'],
+    ],
+  },
+  {
+    title: 'T2 · key generation',
+    sub: ['keymgmt: RSA · RSA-PSS', 'EC · DH · DHX'],
+    rows: [
+      ['gen_init', 'wrapper gen context', 'WRAP'],
+      ['gen_set_params', 'capture bits · e · curve', 'WRAP'],
+      ['gen', 'check; DH: drop the key', 'CHECK'],
+      ['import · load', 'allowed; decided at use', 'PASS'],
+      ['has · match · dup', 'keydata is the backend’s', 'PASS'],
+    ],
+  },
+];
+const CX = [22, 386, 750], CW = 330, RY = 128, RH = 74;
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 520" xml:space="preserve" role="img" aria-label="Three tiers. T0 pass-through: digests, ciphers, MACs and similar keep the backend's functions; denied algorithms are absent. T1 side table: signatures, RSA encryption, ECDH, DH, PBKDF2 and HMAC record key facts at init and decide at the operation; opaque-key entry points are removed. T2 key generation: RSA, RSA-PSS, EC, DH and DHX key generation is checked when the key is generated.">
+    <defs>
+      <filter id="wt-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="7"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+    </defs>
+    <style>
+      .wt-h { font: 700 17px 'Cascadia Code', ui-monospace, monospace; fill: #B3261E; }
+      .wt-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .wt-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .wt-tag { font: 700 11.5px 'Cascadia Code', ui-monospace, monospace; }
+    </style>
+
+    {cols.map((c, ci) => <text x={CX[ci]} y="34" class="wt-h">{c.title}</text>)}
+    {cols.map((c, ci) => c.sub.map((s, j) => <text x={CX[ci]} y={58 + j * 17} class="wt-ts">{s}</text>))}
+
+    <g filter="url(#wt-rough)">
+      {cols.map((c, ci) => <path d={`M${CX[ci] + 6} ${RY - 18} L${CX[ci] + 6} ${RY + 4 * RH + 30}`} fill="none" stroke="#151515" stroke-width="2.2"></path>)}
+      {cols.map((c, ci) => c.rows.map((r, j) => <circle cx={CX[ci] + 6} cy={RY + j * RH} r="7" fill={tag[r[2]][1]} stroke="#151515" stroke-width="1.6"></circle>))}
+      {cols.map((c, ci) => c.rows.map((r, j) => <rect x={CX[ci] + CW - 78} y={RY + j * RH - 15} width="76" height="26" rx="5" fill={tag[r[2]][0]} stroke={tag[r[2]][1]} stroke-width="2"></rect>))}
+    </g>
+
+    {cols.map((c, ci) => c.rows.map((r, j) => <text x={CX[ci] + 24} y={RY + j * RH + 5} class="wt-t">{r[0]}</text>))}
+    {cols.map((c, ci) => c.rows.map((r, j) => <text x={CX[ci] + 24} y={RY + j * RH + 26} class="wt-ts">{r[1]}</text>))}
+    {cols.map((c, ci) => c.rows.map((r, j) => <text x={CX[ci] + CW - 40} y={RY + j * RH + 2} class="wt-tag" text-anchor="middle" style={`fill:${tag[r[2]][1]}`}>{r[2]}</text>))}
+
+    <text x="550" y="506" class="wt-ts" text-anchor="middle">Only the functions marked WRAP or CHECK are lexcipher code; everything else is the backend's own function pointer.</text>
+  </svg>
+  <figcaption>Wrap only where a decision is needed. OpenSSL hands every later call the object the provider returned; the provider returns the backend's own object, so most calls go straight to <code>default</code> or <code>fips</code>.</figcaption>
+</figure>

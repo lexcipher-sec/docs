@@ -1,0 +1,48 @@
+---
+/** lexcipherctl apply: five steps, each failure leaves the host as it was. */
+const steps = [
+  { fill: '#FEF3C7', t: 'match', l: ['policy.bin is this', 'YAML: profile,', 'epoch, backend;', 'signed'] },
+  { fill: '#FEF3C7', t: 'epoch up', l: ['higher than the', 'installed one', '(same bytes:', 'nothing to do)'] },
+  { fill: '#DBEAFE', t: 'stage + smoke', l: ['staging/ policy', '+ openssl.cnf;', 'openssl dgst and', 'rand via lexcipher'] },
+  { fill: '#DBEAFE', t: 'install', l: ['old files → .prev', 'tmp, fsync, rename', 'EL: drop-in, pmod,', 'crypto-policies'] },
+  { fill: '#E3F4EC', t: 'post-check', l: ['smoke test with', 'the system config;', 'raw pkcs11 must', 'be off'] },
+];
+const W = 188, G = 30, X0 = 22, Y = 74, H = 126;
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 372" xml:space="preserve" role="img" aria-label="lexcipherctl apply: check that the signed policy matches the YAML profile, require a higher epoch, stage the policy and run a smoke test, install with backups and atomic renames, then check again with the system configuration. A failure before install changes nothing; a failure during or after install restores every file.">
+    <defs>
+      <filter id="af-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="af-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="af-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B91C1C" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .af-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .af-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .af-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .af-box { stroke: #151515; stroke-width: 2.4; }
+      .af-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="22" y="34" class="af-lbl">lexcipherctl apply profile.yaml --policy policy.bin</text>
+    {steps.map((s, i) => <text x={X0 + i * (W + G) + 12} y={Y - 10} class="af-lbl">{i + 1}</text>)}
+
+    <g filter="url(#af-rough)">
+      {steps.map((s, i) => <rect class="af-box" x={X0 + i * (W + G)} y={Y} width={W} height={H} rx="10" style={`fill:${s.fill}`}></rect>)}
+      {steps.slice(0, -1).map((s, i) => <path class="af-ln" d={`M${X0 + i * (W + G) + W + 3} ${Y + H / 2} L${X0 + (i + 1) * (W + G) - 3} ${Y + H / 2}`} marker-end="url(#af-ah)"></path>)}
+      <rect x="22" y="262" width="406" height="52" rx="8" fill="#F1F5F9" stroke="#151515" stroke-width="2"></rect>
+      <rect x="458" y="262" width="620" height="52" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      {[0, 1, 2].map((i) => <path d={`M${X0 + i * (W + G) + W / 2} ${Y + H + 4} L${Math.min(X0 + i * (W + G) + W / 2, 400)} 256`} fill="none" stroke="#151515" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#af-ah)"></path>)}
+      {[3, 4].map((i) => <path d={`M${X0 + i * (W + G) + W / 2} ${Y + H + 4} L${X0 + i * (W + G) + W / 2} 256`} fill="none" stroke="#B91C1C" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#af-ahr)"></path>)}
+    </g>
+
+    {steps.map((s, i) => <text x={X0 + i * (W + G) + W / 2} y={Y + 28} class="af-t" text-anchor="middle">{s.t}</text>)}
+    {steps.map((s, i) => s.l.map((l, j) => <text x={X0 + i * (W + G) + W / 2} y={Y + 54 + j * 19} class="af-ts" text-anchor="middle">{l}</text>))}
+
+    <text x="225" y="293" class="af-ts" text-anchor="middle" style="font-weight:700">refused: nothing was changed</text>
+    <text x="768" y="293" class="af-ts" text-anchor="middle" style="fill:#B91C1C;font-weight:700">"rolled back": files and their .prev restored</text>
+    <text x="550" y="348" class="af-lbl" text-anchor="middle">lexcipherctl rollback swaps every managed file with its .prev  ·  lexcipherctl status shows what is installed</text>
+  </svg>
+  <figcaption>A policy reaches the system only after it has been tried on the same host. Epochs only go up; going back is an explicit <code>rollback</code>.</figcaption>
+</figure>

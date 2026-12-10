@@ -1,9 +1,65 @@
 ---
 title: lexcipher-openssl
-description: 'The OpenSSL 3 provider that enforces the policy for C, Python, Go (cgo), Node and every other OpenSSL user.'
+description: 'The OpenSSL 3 provider that enforces one signed crypto policy inside every OpenSSL process: what it checks, what it ships, and where to go next.'
 sidebar:
   order: 0
   label: Overview
 ---
 
-The OpenSSL 3 provider that enforces the policy for C, Python, Go (cgo), Node and every other OpenSSL user.
+import DeebSays from '../../../components/DeebSays.astro';
+import { Card, CardGrid, LinkCard, Badge } from '@astrojs/starlight/components';
+import InnerContext from '../../../components/diagrams/openssl/InnerContext.astro';
+
+<DeebSays title="In short">
+Applications keep calling OpenSSL exactly as they do today. lexcipher loads as a provider **in front of** the real one (`default` or `fips`) and decides, for every fetch and every operation, whether the signed policy allows it. It adds no cryptography of its own: every algorithm is still OpenSSL's.
+</DeebSays>
+
+<Badge text="pre-release 0.x" variant="caution" /> <Badge text="OpenSSL 3.5 · 3.6 · 4.0" variant="note" /> <Badge text="Rust 1.88+" variant="note" /> <Badge text="Apache-2.0" variant="note" />
+
+lexcipher-openssl is an [OpenSSL 3 provider](https://docs.openssl.org/3.5/man7/provider/) plus three small tools. It reads one `policy.bin` (compiled and signed by `lexcipherctl` from a YAML policy, see [Policy](/docs/policy/)) and enforces it in **every** process that uses OpenSSL on the host: web servers, `curl`, Python, Node, Go with cgo, the `openssl` command, and anything else linked against `libcrypto`.
+
+<InnerContext />
+
+## What is checked
+
+| Layer | What is checked | How |
+|---|---|---|
+| Algorithm tables | Digests, ciphers, MACs, KDFs, RNGs, key management, key exchange, signatures, asymmetric ciphers, KEMs, symmetric key management | A denied algorithm is never offered, so the fetch fails as if OpenSSL never had it |
+| Operations | RSA key size, public exponent, padding and digest; EC curves and digests; finite-field DH size; PBKDF2 iterations, salt and digest; HMAC digest size and key length | Checked at key generation and at the operation itself (`sign`, `verify`, `derive`, `final`, `encrypt` …) |
+| TLS capabilities | TLS groups and the provider's signature algorithms | Entries the policy does not list are not advertised to libssl, so no handshake can use them |
+| TLS configuration | Protocol versions, cipher suites | Generated libssl configuration (`openssl.cnf`) or a crypto-policies module on Enterprise Linux |
+| X.509 chains | Digests used to sign certificates in a verified chain (`x509.chain_signature`) | Enforced by `lexcipher-guard` at `X509_verify_cert` |
+| PKCS#11 token keys | The same operation rules for keys held in an HSM or token | A second load, `lexcipher-pkcs11`, wraps pkcs11-provider |
+
+Every rule is either `enforce` (refuse) or `audit` (allow and record). Each decision can be sent to `lexcipher-auditd`.
+
+## What it ships
+
+| Piece | File | Role |
+|---|---|---|
+| `lexcipher-provider` | `lexcipher.so` in the OpenSSL modules directory | The provider itself |
+| `lexcipher-guard` | `/usr/lib/lexcipher/liblexcipher_guard.so` | Optional preload library: applies the policy to OpenSSL's legacy APIs and blocks bypasses. Off until `lexcipherctl guard enable` |
+| `lexcipherctl` | `/usr/bin/lexcipherctl` | Compiles and signs policies, generates OpenSSL and crypto-policies configuration, installs, rolls back, checks |
+| `lexcipher-auditd` | `/usr/bin/lexcipher-auditd` + a systemd unit | Collects audit events: JSON lines, a hash-chained log, Prometheus metrics |
+| `lexcipher-format` | (library) | The `policy.bin` format, shared by the compiler, the provider, the guard and the Java agent |
+| `lexcipher-ossl-sys` | (library) | Minimal OpenSSL 3 FFI, generated from the system headers |
+
+## Fail closed
+
+If the policy is missing, unsigned, expired, corrupted, older than the installed one, or does not match the loaded backend, the provider **refuses to load**. The generated configuration always activates a second, empty guard provider next to it, so OpenSSL cannot quietly fall back to `default`: the process gets no cryptography at all rather than unchecked cryptography. See [Fail closed and errors](/docs/openssl/fail-closed/).
+
+## Read on
+
+<CardGrid>
+  <LinkCard title="How it works" href="/docs/openssl/how-it-works/" description="The inner library context, provctx aliasing, the three tiers and the side table." />
+  <LinkCard title="Install" href="/docs/openssl/install/" description="Packages for EL10 and Debian 13, the container image, and a no-root try from source." />
+  <LinkCard title="Configure OpenSSL" href="/docs/openssl/configure/" description="The generated openssl.cnf and every provider parameter." />
+  <LinkCard title="Apply and roll back" href="/docs/openssl/apply/" description="Installing a policy on a host with a smoke test, epochs and crypto-policies." />
+  <LinkCard title="The legacy-API guard" href="/docs/openssl/guard/" description="MD5_Init, loading the default provider by hand, OPENSSL_CONF, and the other ways around a provider." />
+  <LinkCard title="Audit events" href="/docs/openssl/auditd/" description="The event format, lexcipher-auditd, the hash chain and metrics." />
+  <LinkCard title="PKCS#11 and HSMs" href="/docs/openssl/pkcs11/" description="Policing keys that never leave the token." />
+  <LinkCard title="Containers and Kubernetes" href="/docs/openssl/kubernetes/" description="Which ways of delivering policy.bin to a Pod pass the loader's checks." />
+  <LinkCard title="Coverage" href="/docs/openssl/coverage/" description="The algorithm registry and how it is kept complete." />
+  <LinkCard title="Troubleshooting" href="/docs/openssl/troubleshooting/" description="Real error messages, what they mean and what to do." />
+  <LinkCard title="Examples" href="/docs/openssl/examples/" description="The openssl command, Python and C, with and without the guard." />
+</CardGrid>
