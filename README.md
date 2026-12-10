@@ -1,4 +1,4 @@
-<p align="center"><img src="src/assets/deeb.svg" width="160" alt="Deeb, the lexcipher wolf"></p>
+<p align="center"><img src="src/assets/deeb.svg" width="160" alt="The lexcipher wolf"></p>
 
 <h1 align="center">lexcipher docs</h1>
 
@@ -7,23 +7,7 @@
   Published at <b><a href="https://lexcipher-sec.github.io/docs/">lexcipher-sec.github.io/docs</a></b>.
 </p>
 
-## Working on the docs
-
-An [Astro Starlight](https://starlight.astro.build) site. Node.js 22 or later:
-
-```sh
-npm ci
-npm run dev        # http://localhost:4321/docs/
-npm run build      # the static site in dist/; fails on a broken internal link
-```
-
-- Pages: `src/content/docs/` (Markdown or MDX).
-- Diagrams: `src/components/diagrams/`, hand-drawn SVG in the lexcipher style.
-- Deeb's notes: `<DeebSays title="…">…</DeebSays>` (`src/components/DeebSays.astro`).
-- Theme: `src/styles/lexcipher.css`.
-
-Every pull request builds the site; `main` is published to GitHub Pages by
-`.github/workflows/docs.yml`.
+Every page has an **Edit page** link. Every pull request builds the site and checks every internal link; `main` is published to GitHub Pages.
 
 ## Licence
 
