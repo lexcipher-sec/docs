@@ -1,0 +1,95 @@
+---
+/** How a bisbis run works: one comment in, one edited comment out. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 490" xml:space="preserve" role="img" aria-label="An organization member comments @bisbis bench on a pull request. The gate job checks the commenter, reacts, and posts an On it comment. The run job, with a read-only token and no secrets, builds three sides: default with no lexcipher, main, and the pull request. It runs them in interleaved rounds whose order rotates, takes the median of each side, and the report edits the same comment with PR versus main and PR versus default.">
+    <defs>
+      <filter id="bb-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="bb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="bb-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .bb-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .bb-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .bb-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .bb-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .bb-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#bb-rough)">
+      <rect class="bb-box" x="20" y="60" width="200" height="80" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="bb-box" x="270" y="50" width="220" height="120" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="bb-ln" d="M220 100 C240 100 248 100 268 100" marker-end="url(#bb-ah)"></path>
+      <rect class="bb-box" x="540" y="56" width="106" height="56" rx="10" style="fill:#F3EEE2;stroke:#151515"></rect>
+      <rect class="bb-box" x="658" y="56" width="106" height="56" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="bb-box" x="776" y="56" width="106" height="56" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <path class="bb-ln" d="M490 100 C515 100 515 84 538 84" marker-end="url(#bb-ah)"></path>
+      <rect class="bb-box" x="612" y="166" width="74" height="30" rx="6" style="fill:#F3EEE2;stroke:#151515"></rect>
+      <rect class="bb-box" x="694" y="166" width="74" height="30" rx="6" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="bb-box" x="776" y="166" width="74" height="30" rx="6" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="bb-box" x="612" y="206" width="74" height="30" rx="6" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="bb-box" x="694" y="206" width="74" height="30" rx="6" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="bb-box" x="776" y="206" width="74" height="30" rx="6" style="fill:#F3EEE2;stroke:#151515"></rect>
+      <rect class="bb-box" x="612" y="246" width="74" height="30" rx="6" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="bb-box" x="694" y="246" width="74" height="30" rx="6" style="fill:#F3EEE2;stroke:#151515"></rect>
+      <rect class="bb-box" x="776" y="246" width="74" height="30" rx="6" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="bb-box" x="620" y="306" width="220" height="52" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="bb-ln" d="M730 288 L730 302" marker-end="url(#bb-ah)"></path>
+      <rect class="bb-box" x="900" y="60" width="180" height="300" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <path class="bb-ln" d="M840 332 C870 332 870 300 898 300" marker-end="url(#bb-ah)"></path>
+      <path class="bb-ln" d="M380 170 L380 420 L990 420 L990 366" stroke-dasharray="6 5" marker-end="url(#bb-ah)"></path>
+    </g>
+
+    <text x="20" y="34" class="bb-lbl" text-anchor="start">YOU</text>
+    <text x="270" y="34" class="bb-lbl" text-anchor="start">GATE JOB</text>
+    <text x="540" y="34" class="bb-lbl" text-anchor="start">RUN JOB · READ-ONLY TOKEN, NO SECRETS</text>
+    <text x="910" y="34" class="bb-lbl" text-anchor="start">THE ANSWER</text>
+    <text x="120" y="88" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">@bisbis bench</text>
+    <text x="120" y="106" class="bb-ts" text-anchor="middle">comment on a PR</text>
+    <text x="120" y="122" class="bb-ts" text-anchor="middle">(members only)</text>
+    <text x="380" y="82" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">gate</text>
+    <text x="380" y="100" class="bb-ts" text-anchor="middle">owner / member /</text>
+    <text x="380" y="116" class="bb-ts" text-anchor="middle">collaborator?</text>
+    <text x="380" y="132" class="bb-ts" text-anchor="middle">react eyes, post</text>
+    <text x="380" y="148" class="bb-ts" text-anchor="middle">"On it" comment</text>
+    <text x="593" y="80" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">default</text>
+    <text x="593" y="98" class="bb-ts" text-anchor="middle">no lexcipher</text>
+    <text x="711" y="80" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">main</text>
+    <text x="711" y="98" class="bb-ts" text-anchor="middle">base branch</text>
+    <text x="829" y="80" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">pr</text>
+    <text x="829" y="98" class="bb-ts" text-anchor="middle">this PR</text>
+    <text x="540" y="150" class="bb-ts" text-anchor="start">interleaved rounds, the order rotates</text>
+    <text x="540" y="187" class="bb-lbl" text-anchor="start">round 1</text>
+    <text x="649" y="186" class="bb-ts" text-anchor="middle">default</text>
+    <text x="731" y="186" class="bb-ts" text-anchor="middle">main</text>
+    <text x="813" y="186" class="bb-ts" text-anchor="middle">pr</text>
+    <text x="540" y="227" class="bb-lbl" text-anchor="start">round 2</text>
+    <text x="649" y="226" class="bb-ts" text-anchor="middle">main</text>
+    <text x="731" y="226" class="bb-ts" text-anchor="middle">pr</text>
+    <text x="813" y="226" class="bb-ts" text-anchor="middle">default</text>
+    <text x="540" y="267" class="bb-lbl" text-anchor="start">round 3</text>
+    <text x="649" y="266" class="bb-ts" text-anchor="middle">pr</text>
+    <text x="731" y="266" class="bb-ts" text-anchor="middle">default</text>
+    <text x="813" y="266" class="bb-ts" text-anchor="middle">main</text>
+    <text x="730" y="328" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">median of each side</text>
+    <text x="730" y="346" class="bb-ts" text-anchor="middle">(rounds=1..9, default 3)</text>
+    <text x="990" y="110" class="bb-t" text-anchor="middle" font-weight="700" style="fill:#151515">same comment,</text>
+    <text x="990" y="128" class="bb-ts" text-anchor="middle">edited:</text>
+    <text x="990" y="144" class="bb-ts" text-anchor="middle"></text>
+    <text x="990" y="160" class="bb-ts" text-anchor="middle">PR vs main</text>
+    <text x="990" y="176" class="bb-ts" text-anchor="middle">did this PR</text>
+    <text x="990" y="192" class="bb-ts" text-anchor="middle">change anything?</text>
+    <text x="990" y="208" class="bb-ts" text-anchor="middle"></text>
+    <text x="990" y="224" class="bb-ts" text-anchor="middle">PR vs default</text>
+    <text x="990" y="240" class="bb-ts" text-anchor="middle">what does</text>
+    <text x="990" y="256" class="bb-ts" text-anchor="middle">lexcipher cost?</text>
+    <text x="990" y="272" class="bb-ts" text-anchor="middle"></text>
+    <text x="990" y="288" class="bb-ts" text-anchor="middle">slow mark if</text>
+    <text x="990" y="304" class="bb-ts" text-anchor="middle">&gt;10 % and more</text>
+    <text x="990" y="320" class="bb-ts" text-anchor="middle">than the spread</text>
+    <text x="395" y="442" class="bb-lbl" text-anchor="start">edits its own "On it" comment, pass or fail</text>
+    <text x="20" y="478" class="bb-ts" text-anchor="start">Other suites the same way: tests · cpu (loops, hangs) · leaks · flame — each script under a watchdog.</text>
+  </svg>
+  <figcaption>A bisbis run. The job that runs the pull request's code has a read-only token and no secrets; only the jobs that read the comment and write the answer hold the app token, and they never run the pull request.</figcaption>
+</figure>

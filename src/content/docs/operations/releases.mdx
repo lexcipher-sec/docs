@@ -1,0 +1,94 @@
+---
+title: Releases and upgrades
+description: 'How lexcipher is versioned and released, what each release contains, how to verify a download, and what to check before upgrading.'
+sidebar:
+  order: 3
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import ReleaseFlow from '../../../components/diagrams/operations/ReleaseFlow.astro';
+import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+A release is built from a tag by CI, checked to contain no test hooks and no test key, installed on a clean system, and published with checksums and a provenance attestation. Verify both before you install. Until 1.0, read the changelog before every upgrade: the policy format can change.
+</DeebSays>
+
+## Versions
+
+Both repositories use [Semantic Versioning](https://semver.org/) and keep a [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) `CHANGELOG.md`; the release notes are the changelog's section for that version.
+
+| Repository | Releases so far | Changelog |
+|---|---|---|
+| lexcipher-openssl | 0.1.0 … 0.3.1 | [CHANGELOG.md](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/CHANGELOG.md) |
+| lexcipher-java | 0.1.0-alpha.1 … 0.1.0-alpha.5 | [CHANGELOG.md](https://github.com/lexcipher-sec/lexcipher-java/blob/main/CHANGELOG.md) |
+
+Every 0.x and every `-alpha` version is published as a GitHub **pre-release**. Until 1.0, the `policy.bin` format, the YAML schema and the command-line tools may change in a minor release. Only the latest release is supported: fixes go to `main` and the next release.
+
+## How a release is made
+
+<ReleaseFlow />
+
+- The **trust anchor** compiled into a release (the public key that policies must be signed with) comes from a repository variable. A release build fails if it is not set. The policy signing key itself is never in CI.
+- **`tools/check-release-so.sh`** fails the release if a library has test hooks or the TEST-ONLY anchor. CI also checks that the script catches a build that has them.
+- Each package is **installed on a clean system** before it is published.
+- A pull request that touches packaging runs the whole workflow as a dry run, with the test anchor, and publishes nothing.
+
+## What a release contains
+
+<Tabs>
+<TabItem label="lexcipher-openssl">
+
+| System | File | Install |
+|---|---|---|
+| EL10 (AlmaLinux, Rocky, RHEL 10) | `lexcipher-<version>-1.<x86_64\|aarch64>.rpm` | `sudo dnf install ./lexcipher-<version>-1.x86_64.rpm` |
+| Debian 13 | `lexcipher_<version>_<amd64\|arm64>.deb` | `sudo apt install ./lexcipher_<version>_amd64.deb` |
+| Container | `ghcr.io/lexcipher-sec/lexcipher-openssl:<version>` | `docker pull ghcr.io/lexcipher-sec/lexcipher-openssl:<version>` |
+| Other Linux with OpenSSL ≥ 3.5 | `lexcipher-<version>-linux-<arch>-<el10\|debian13>.tar.gz` | unpack |
+
+The packages hold the provider, the guard, `lexcipherctl`, `lexcipher-auditd` and its systemd unit, and the example policies. The container image is published with an SBOM and a provenance attestation.
+
+</TabItem>
+<TabItem label="lexcipher-java">
+
+| System | File | Install |
+|---|---|---|
+| EL9, EL10 | `lexcipher-java-<version>-1.<x86_64\|aarch64>.rpm` | `sudo dnf install ./lexcipher-java-<version>-1.x86_64.rpm` |
+| Debian 12+, Ubuntu 22.04+ | `lexcipher-java_<version>_<amd64\|arm64>.deb` | `sudo apt install ./lexcipher-java_<version>_amd64.deb` |
+| Alpine (musl) | `lexcipher-java_<version>_<x86_64\|aarch64>.apk` | `apk add --allow-untrusted ./lexcipher-java_*.apk` (pulls in `libgcc`) |
+| Containers, other systems | `lexcipher-java-<version>-linux-<arch>.tar.gz` (glibc 2.34+) or `-linux-musl-<arch>.tar.gz` | put the files in `/usr/lib/lexcipher/` and `/usr/share/lexcipher/`, or point `-Dlexcipher.native` at the library |
+| Any | `lexcipher-agent.jar` | the agent on its own |
+
+Then start the JVM with `-javaagent:/usr/share/lexcipher/lexcipher-agent.jar` (for example in `JAVA_TOOL_OPTIONS`) and check with `lexcipher-java status`. The agent needs `/etc/lexcipher/policy.bin`, which lexcipher-openssl's `lexcipherctl` writes.
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution" title="Release builds trust only the lexcipher-sec release key">
+A released provider or agent accepts only policies signed by the lexcipher-sec release key. To enforce policies signed with your own key, build from source with your own anchor: `LEXCIPHER_TRUST_ANCHORS=<file> cargo build --release`. `lexcipherctl anchor key.pem` prints the line for that file.
+</Aside>
+
+## Verifying a download
+
+Every file of a release is listed in `SHA256SUMS` and has a build provenance attestation, which ties it to the workflow run that built it.
+
+```sh
+sha256sum -c SHA256SUMS --ignore-missing
+gh attestation verify lexcipher-0.3.1-1.x86_64.rpm -R lexcipher-sec/lexcipher-openssl
+gh attestation verify lexcipher-agent.jar -R lexcipher-sec/lexcipher-java
+```
+
+## Upgrading
+
+<Steps>
+
+1. **Read the changelog** of every version between yours and the new one, especially the *Changed*, *Removed* and *Security* sections.
+
+2. **Upgrade lexcipher-openssl and lexcipher-java together.** Both read the same `policy.bin` through the same `lexcipher-format` code; lexcipher-java pins the lexcipher-openssl revision it was built against in `native/Cargo.toml`.
+
+3. **Check the installed policy** with `lexcipherctl status`. It says when the installed `policy.bin` uses an older format version than the tool, and to upgrade it with `lexcipherctl apply`.
+
+4. **Rebuild and re-apply the policy** with the new `lexcipherctl` if the format changed, with a higher epoch: `apply` installs only an epoch higher than the installed one. It runs a smoke test before it installs anything and keeps the previous policy for `lexcipherctl rollback`. See [Policy](/docs/policy/).
+
+5. **Restart the services.** The provider and the agent read the policy when a process starts.
+
+</Steps>

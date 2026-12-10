@@ -1,0 +1,102 @@
+---
+title: What the tests cover
+description: 'The suites behind the CI jobs: what each one proves, from the policy parser to a real Keycloak.'
+sidebar:
+  order: 2
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import CoverageProof from '../../../components/diagrams/testing/CoverageProof.astro';
+
+<DeebSays title="In short">
+A rule is tested twice: the allowed case must work and the refused case must fail. Expected results come from the compiled policy itself, so the same script checks every policy. Anything that can be got around (legacy APIs, other providers, reflection, a tampered file) has its own test that tries.
+</DeebSays>
+
+The repositories follow one rule from their contributing guides: **a change to what is enforced needs an integration test that shows both the allowed and the refused case.**
+
+## lexcipher-openssl
+
+### Unit tests
+
+`cargo test --workspace` covers the crates on their own: the `policy.bin` format and its rule evaluation, the compiler `lexcipherctl`, the provider's audit sink (deduplication, rate limit, the PKCS#11 flag) and the collector's hash chain (a round trip, a modified record and a removed record).
+
+### Integration suites
+
+Each script starts real `openssl` processes (or small C programs) with the provider loaded through a generated `openssl.cnf`.
+
+| Script | What it proves |
+|---|---|
+| [`core.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/core.sh) `[default\|fips]` | The provider mechanics on both backends: denied fetches, rules at `init` and keygen, fail closed, signed policies only. If the backend itself does not serve an algorithm (OpenSSL 4.0 moved Camellia and 3DES out of `default`), the case is `SKIP`, not a pass |
+| [`profiles/run.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/profiles/run.sh) `<policy>` | About 50 real operations under an example policy. Expected results come from `lexcipherctl inspect` of the **compiled** policy: a rule in `enforce` that the operation violates must fail, a rule in `audit` must succeed **and** emit an event, anything else must succeed |
+| [`auditd.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/auditd.sh) | The collector: the kernel-verified sender pid, all four decisions arriving, the hash chain verifying and detecting a change or a deletion, the Prometheus file |
+| [`guard.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/guard.sh) | Legacy APIs (`MD5_Init`, `RSA_sign`, …) and provider or configuration bypasses, with and without the guard |
+| [`x509.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/x509.sh) | Certificate-chain signature digests (`x509.chain_signature`) and `ec.sign` / `ec.verify` digests |
+| [`check-load.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/check-load.sh) | Every reason the loader refuses a file: missing, a symlink, not a regular file, not owned by root, group- or world-writable, a bad or wrong signature, unsigned; and a valid load |
+| [`apply.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/apply.sh) | On a disposable EL container as root: `lexcipherctl apply` makes the **system** `openssl` use lexcipher; epochs only go up; rollback works; a policy that fails the smoke test is never installed; a broken installed policy means no crypto |
+| [`hsm.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/hsm.sh) | Token keys under the policy (see the [HSM grid](/docs/testing/test-matrix/#the-hsm-grid)) |
+| [`pkcs11.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/pkcs11.sh) | Raw `pkcs11` next to lexcipher: denied stays denied, token operations still work, and which rules cannot apply to token keys without `lexcipher-pkcs11` (reported as `GAP`, not failures) |
+| [`memcheck.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/integration/memcheck.sh) | valgrind over init, pass-through, wrapped operations, denials, audit events, failed init and TLS. Any invalid read or write, uninitialised memory or *definite* leak fails |
+| [`k8s/run.sh`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/tests/k8s/run.sh) | Which ways of delivering `/etc/lexcipher/policy.bin` to a non-root Pod pass the loader's checks (below) |
+
+### Kubernetes delivery
+
+`tests/k8s/run.sh` builds the provider **without** the `dev` features (the release loader, with its owner checks and fixed path) but with the test anchor, and tries each way of putting the policy into a Pod:
+
+| Loads | Refused (fail closed) |
+|---|---|
+| baked into the image | a directory mount (the file is a symlink) |
+| a `ConfigMap` or `Secret` mounted with `subPath` | a copy made by a non-root init container |
+| an `image` volume | a user-owned `hostPath` |
+| a root-owned `hostPath` | mode `0666` |
+| all of the above with an OpenShift-style arbitrary UID | |
+
+lexcipher-java runs the same test for its native library.
+
+### Fuzzing
+
+The `policy_bin` target feeds arbitrary bytes to the `policy.bin` parser, from a seed corpus in `fuzz/corpus/policy_bin` (inputs up to 8 KiB).
+
+## lexcipher-java
+
+### The coverage proof
+
+The agent has to understand every algorithm name Java and Bouncy Castle know (`SHA256withRSA`, `PBEWithSHAAnd3-KeyTripleDES-CBC`, OIDs, …). Two tests keep that honest.
+
+<CoverageProof />
+
+- [`native/tests/coverage.rs`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/native/tests/coverage.rs) runs **every** inventoried name through the engine. A name must map to the registry, or match a family in [`tests/inventory/unmapped.txt`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/tests/inventory/unmapped.txt) with a written reason: algorithms OpenSSL does not have, such as GOST, Skein and Falcon. They follow the policy's default, so a deny-by-default policy blocks them. A pattern in `unmapped.txt` that no longer matches anything also fails.
+- [`native/tests/composition.rs`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/native/tests/composition.rs) checks that each part of a name (digest, cipher, KDF, key type) can deny it on its own, and that a name with an unknown part is denied under a deny-by-default policy.
+
+### Policy authentication
+
+[`native/tests/policy.rs`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/native/tests/policy.rs): only files signed by a compiled-in anchor load. Tampered, expired, unsigned and wrong-key files do not.
+
+### The agent suite
+
+[`tests/java/Suite.java`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/tests/java/Suite.java) runs on every Java version under each test policy. It covers:
+
+- **Bypass routes:** `Provider.Service.newInstance`, reflection on SPI classes, lazy provider selection, OIDs and lower-case aliases, `Cipher.init` overloads, `SealedObject`, Bouncy Castle primitives that never report to `checkConstraints`, `setServicesConstraints(null)`.
+- **Rule edges:** 10000 PBKDF2 iterations and a 16-byte salt pass, 9999 or 15 do not; an application's own provider is policed by name; 8 threads mixing allowed and refused calls always get the right answer; a refused `Signature` still works with a strong key afterwards; every refusal is the checked exception the call declares.
+- **RSA upgrade:** `initialize(2048)` under an enforced 3072-bit minimum gives 3072-bit keys on the JCA and on Bouncy Castle, also through `generateKeyPair()` without `initialize`.
+- **TLS:** 3DES and RC4 suites are removed from `setEnabledCipherSuites` and `SSLParameters` lists; a list of only denied suites is refused; under `audit` they stay and are reported.
+- **SecureRandom:** `new SecureRandom()`, `NativePRNG*`, `getInstanceStrong()` and `DRBG` work under the strict policy; `SHA1PRNG` is reported, and refused with `-Dlexcipher.securerandom=enforce`.
+- **Fail closed:** with a policy signed by an unknown key, application crypto is refused while the JVM's own randomness keeps working.
+
+### Real applications
+
+| Suite | What it shows |
+|---|---|
+| [`tests/keycloak/run.sh`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/tests/keycloak/run.sh) | Keycloak 26 under the audit policy starts, issues a token and serves the admin API. Its audit stream shows MD5 and SHA-1 (Liquibase checksums), RSA-2048 realm keys and BLAKE2b (Argon2): the reason rollouts start in `audit` mode |
+| [`tests/springboot/run.sh`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/tests/springboot/run.sh) | A Spring Boot 3 application on Temurin 21 with no network at test time. Under `audit` every endpoint answers and the events arrive through `/run/lexcipher/audit.sock`; under `strict` compliant endpoints answer, `/rsa2048` is upgraded to 3072 bits and weak endpoints fail with `enforce_deny`; with a wrong-key policy the application starts, logs `init_failed` and every crypto endpoint is refused; a 20-thread load leaves no HTTP errors and no file-descriptor leak, and deduplication keeps `/md5` to at most 3 audit datagrams |
+
+### Fuzzing and upstream drift
+
+- The `decide` fuzz target gives the engine any name, any numbers and any policy shape. The engine runs inside the JVM, so it must never panic.
+- The `upstream` job checks that the policy loader and audit module vendored from lexcipher-openssl are byte-identical to the pinned ref: both enforcers load policies and send events the same way.
+
+## Supply chain, both repositories
+
+- `cargo-deny`: RustSec advisories, licences, banned crates and allowed sources, on every change and daily.
+- Dependency review on pull requests, failing on any severity and on GPL, AGPL and SSPL licences.
+- OpenSSF Scorecard weekly; CodeQL on lexcipher-java.
+- Every GitHub Action is pinned to a commit SHA; Renovate keeps the pins current.

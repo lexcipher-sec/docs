@@ -1,0 +1,88 @@
+---
+title: Test matrix
+description: 'Every CI job of lexcipher-openssl and lexcipher-java: where it runs, what it runs, and when.'
+sidebar:
+  order: 1
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+The provider is tested where it will run: AlmaLinux 10 with its system OpenSSL 3.5, Debian 13, Wolfi with OpenSSL 3.6 and 4.0, three kinds of PKCS#11 token, and a Kubernetes cluster. The Java agent runs on Temurin 8, 11, 17, 21, 25 and 26, on glibc and Alpine, and inside Keycloak and Spring Boot.
+</DeebSays>
+
+Every job below runs on each pull request, on each push to `main` and in the merge queue, unless the **When** column says otherwise. GitHub Actions are pinned to a commit SHA, and the AlmaLinux image to a digest.
+
+## lexcipher-openssl
+
+Workflow: [`ci.yml`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/.github/workflows/ci.yml).
+
+| Job | Runs in | What it runs |
+|---|---|---|
+| `lint + unit tests` | `almalinux:10` | `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo test --workspace` with the `dev` features of the provider and the guard |
+| `release artifact check` | `almalinux:10` | Builds the provider and guard as a release (no `dev` features) and runs `tools/check-release-so.sh` on each `.so`. It also builds them *with* the test anchor and expects the check to **fail**, so the check itself is tested |
+| `integration (EL10, OpenSSL 3.5)` | `almalinux:10` | `tests/all.sh`: the core suite, every example policy, the audit collector, the guard, X.509 chain rules and `check-load` |
+| `hsm (<token>, <suite>)` | `almalinux:10` + EPEL | `tests/integration/hsm.sh` for every token and suite in the grid below |
+| `hsm debian13 (<token>)` | `debian:trixie` | The five HSM suites with SoftHSM and with NSS |
+| `guard (debian13)` | `debian:trixie` | `tests/integration/guard.sh` on Debian's OpenSSL |
+| `containers (3.6 / 4.0 / el10)` | Docker on the runner | `tests/containers/run.sh <line>`: Wolfi images with OpenSSL 3.6 and 4.0, and an EL10 image that runs the core suite on the `default` and `fips` backends, PKCS#11 coexistence, valgrind memcheck and `lexcipherctl apply` on the real system configuration |
+| `policy.bin delivery on Kubernetes (kind)` | kind, Kubernetes 1.36 | `tests/k8s/run.sh` |
+| `ci-ok` | | Fails if any job above failed or was cancelled |
+
+### The HSM grid
+
+`hsm.sh` creates keys in the token *without* lexcipher, then checks every operation *with* lexcipher, `lexcipher-pkcs11` and the guard, and without raw `pkcs11`.
+
+| Suite | Checks | SoftHSM | Kryoptic | NSS |
+|---|---|:---:|:---:|:---:|
+| `keys` | sign, verify, decrypt, derive and keygen on token keys against the policy | EL10, Debian | EL10 | EL10, Debian |
+| `tls` | TLS 1.3 and 1.2 servers and mTLS clients whose keys live on the token | EL10, Debian | EL10 | EL10, Debian |
+| `system` | generated configuration, bad PIN or module, the guard, policy signing with a token key | EL10, Debian | EL10 | EL10, Debian |
+| `rules` | ECDH curves, RSA decryption size, keygen curve and exponent, EdDSA | EL10, Debian | EL10 | EL10, Debian |
+| `edge` | threads, `fork`, many library contexts, sticky sessions, other policies, odd inputs | EL10, Debian | EL10 | EL10, Debian |
+| `platform` | `lexcipherctl apply --pkcs11` on the real EL system, `lexcipher-auditd`, valgrind | EL10 | | |
+
+### Other workflows
+
+| Workflow | When | What it runs |
+|---|---|---|
+| `fuzz` | pull requests and pushes that change `crates/lexcipher-format/` or `fuzz/` (3 minutes); weekly (30 minutes) | libFuzzer on the `policy.bin` parser (`policy_bin` target) |
+| `supply-chain` | every pull request and push; daily | `cargo-deny` (advisories, licences, bans, sources); dependency review that fails on any severity and on GPL / AGPL / SSPL licences |
+| `pr-hygiene` | pull requests | Conventional Commits title; path labels |
+| `release` | version tags; pull requests that change packaging (dry run) | See [Releases and upgrades](/docs/operations/releases/) |
+| `scorecard` | weekly | OpenSSF Scorecard |
+
+## lexcipher-java
+
+Workflow: [`ci.yml`](https://github.com/lexcipher-sec/lexcipher-java/blob/main/.github/workflows/ci.yml). It also runs **every Monday**, because a new JDK or Bouncy Castle release can add algorithms without any change in the repository.
+
+| Job | What it runs |
+|---|---|
+| `lint + tests` | `cargo fmt --check`, `cargo clippy --all-features -D warnings`, `cargo test --workspace --all-features`; uploads the coverage report (`target/coverage-report.tsv`) |
+| `algorithm inventory is current` | `tools/inventory/run.sh` lists every service name of the JDKs and Bouncy Castle; the job fails if the result differs from the committed `tests/inventory/` |
+| `vendored provider modules match the pinned ref` | Clones lexcipher-openssl at the ref pinned in `native/Cargo.toml` and checks that `native/src/upstream/audit.rs` and `loader.rs` are identical to the provider's |
+| `agent on Temurin 8..26 (glibc + Alpine) + Keycloak + Spring Boot` | `tests/java/run.sh` on the `eclipse-temurin` images (with a real TLS handshake), Keycloak with a library built for EL9, the Spring Boot 3 suite, then `tests/java/run.sh` again on the Alpine images with the musl library |
+| `policy.bin delivery on Kubernetes (kind)` | `tests/k8s/run.sh` with a release-like library |
+| `ci-ok` | Fails unless every job above succeeded |
+
+### Java versions and policies
+
+`tests/java/run.sh` runs `Suite.java` on Temurin **8, 11, 17, 21, 25 and 26** by default, under the test policies in [`tests/policies/`](https://github.com/lexcipher-sec/lexcipher-java/tree/main/tests/policies):
+
+| Policy | What the suite expects |
+|---|---|
+| `strict` | Weak algorithms, keys and parameters are refused, strong ones work, and the bypass routes are closed |
+| `strict` with the RSA upgrade off | `initialize(2048)` under a 3072-bit minimum is refused instead of upgraded |
+| `audit` | Every call works, and every weak one is reported |
+| a policy signed with the wrong key | Fail closed: application crypto is refused, the JVM's own randomness keeps working |
+
+`strict-dh3072` is the policy bisbis benchmarks with.
+
+### Other workflows
+
+| Workflow | When | What it runs |
+|---|---|---|
+| `fuzz` | pull requests and pushes that change `native/` or `fuzz/` (3 minutes); weekly (30 minutes) | libFuzzer on the engine (`decide` target): any name, any numbers, any policy, and the engine never panics |
+| `codeql` | pull requests, pushes, weekly | CodeQL for Actions, Java, Python and Rust |
+| `supply-chain` | every pull request and push; daily | `cargo-deny`, dependency review |
+| `pr-hygiene`, `release`, `scorecard` | as in lexcipher-openssl | |

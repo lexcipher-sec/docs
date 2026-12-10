@@ -1,0 +1,112 @@
+---
+title: bisbis, the test cat
+description: 'The bot that tests and benchmarks a pull request on request: what it measures, how to call it, and how it keeps the pull request''s code away from secrets.'
+sidebar:
+  order: 3
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import BisbisFlow from '../../../components/diagrams/testing/BisbisFlow.astro';
+
+<DeebSays title="In short">
+Write `@bisbis bench` on a pull request. bisbis builds three versions (no lexcipher, `main`, and your pull request), runs them in alternating rounds on the same machine, and edits its reply with tables: did this pull request change anything, and what does lexcipher cost?
+</DeebSays>
+
+![bisbis, an inked cat with keyhole pupils and a red stopwatch on its collar](../../../assets/bisbis.svg)
+
+*Bisbis* (بسبس) is what you call a cat in Egypt. Cats hunt mice; this one hunts bugs, leaks, loops and slowdowns. It lives in [lexcipher-sec/bisbis](https://github.com/lexcipher-sec/bisbis), and lexcipher-openssl and lexcipher-java call it through a small workflow that pins it by commit SHA.
+
+## Calling it
+
+Comment on a pull request. Only owners, members and collaborators of the organization are answered, because the comment makes bisbis run code from the pull request.
+
+| Comment | What runs |
+|---|---|
+| `@bisbis tests` | the repository's test suites, each under a watchdog |
+| `@bisbis cpu` | parallel stress of the hot paths: livelocks, deadlocks, CPU spinning |
+| `@bisbis leaks` | valgrind memcheck, and memory growth in a long-running process |
+| `@bisbis bench` | benchmarks: **default** (no lexcipher) vs **main** vs **this pull request** |
+| `@bisbis flame` | CPU flamegraphs of the pull request under load |
+| `@bisbis all` | all of the above |
+| `@bisbis help` | the list |
+
+Several at once: `@bisbis bench flame`. More benchmark rounds: `@bisbis bench rounds=5` (1 to 9, default 3).
+
+bisbis reacts 👀, posts *"On it"*, and **edits that comment** with the results once every suite has finished, failed or been stopped. 🚀 on your comment means everything is green; 😕 means something needs a look.
+
+<BisbisFlow />
+
+## How it measures
+
+**Three sides.** Every benchmark runs three builds:
+
+- `default`: the platform with no lexcipher at all (OpenSSL's `default` provider; Java with no agent);
+- `main`: lexcipher built from the base branch;
+- `pr`: lexcipher built from the pull request.
+
+**Interleaved rounds.** The three sides run in rounds, and the order rotates each round. Each side's result is the **median** of its rounds. Drift on a shared CI machine (a noisy neighbour, a CPU that heats up) then hits all three sides alike instead of favouring whichever ran first.
+
+**A mark only when it is real.** 🐢 marks an operation slower than `main` by more than 10 % **and** by more than the spread between rounds; 🚀 marks one faster by the same margin. Key generation is never judged: its time is random.
+
+**A watchdog on every script.** [`bot/watch.py`](https://github.com/lexcipher-sec/bisbis/blob/main/bot/watch.py) samples the CPU and memory of the whole process tree every second and stops a script that is:
+
+| Status | Meaning |
+|---|---|
+| 🔁 loop | no output for a while **and** at least 80 % of a core busy: spinning |
+| ⏸️ hang | no output for a while, and idle: waiting on a lock, a socket or a child |
+| ⏱️ timeout | still running at the hard limit |
+
+Before stopping it, bisbis takes the stacks of the busiest processes, so the report shows *where* it was stuck. Every row also shows wall time, CPU time, CPU ÷ wall and peak RSS.
+
+## What it measures
+
+### lexcipher-openssl
+
+Runs in AlmaLinux 10 (OpenSSL 3.5).
+
+| Suite | What runs |
+|---|---|
+| `tests` | `cargo test`, every `tests/integration` script and every example policy |
+| `cpu` | `openssl speed -multi N`, N parallel TLS 1.3 clients, 200 parallel provider inits |
+| `leaks` | `tests/integration/memcheck.sh`, and `s_server` memory growth over 2000 handshakes |
+| `bench` | `openssl speed` for digests, AEAD, ECDSA, ECDH, X25519, Ed25519, RSA, ML-KEM and ML-DSA; TLS 1.3 handshakes per second; HMAC in one thread and in every core's thread of one process (lock contention); and resource use: a process that starts with the provider (load, policy verification, one hash), an EC key generation, and an `s_server` answering 300 TLS 1.3 handshakes |
+| `flame` | `perf` on small-buffer digests, HMAC and AES-GCM, and on TLS 1.3 handshakes |
+
+### lexcipher-java
+
+Runs on the runner (Rust, Temurin 21, Docker).
+
+| Suite | What runs |
+|---|---|
+| `tests` | `cargo test`, and `tests/java/run.sh` on Temurin 8, 17, 21 and 25 |
+| `cpu` | every JCA operation on N and 4N threads through the agent |
+| `leaks` | JVM RSS and heap growth over three phases, and valgrind on the native test binaries |
+| `bench` | 17 JCA operations, DH included, under the `strict-dh3072` test policy; resource use (JVM start with a small program and with one that loads 6000 classes, and every JCA operation 2000 times); and **start-up on Java 8, 11, 17, 21 and 25** |
+| `flame` | async-profiler (Java and native frames), with the pull request's agent and with no agent |
+
+**Start-up by Java version** gets two tables. The first gives time and memory. The second counts where start-up goes: classes loaded, methods JIT-compiled, and the install time the agent reports. Counts barely move between runs, so they show a change that wall time hides in its noise. The cost differs between versions (Java 8 has no modules; Java 24 and later restrict JNI), so a change that is slower on one version only shows there.
+
+**Flamegraphs** are published to bisbis's GitHub Pages and shown as a thumbnail that opens the interactive SVG, with the hottest functions and the share of CPU time spent in lexcipher frames.
+
+## Keeping secrets away from the pull request
+
+A comment makes bisbis run code from a pull request, so:
+
+- only `OWNER`, `MEMBER` and `COLLABORATOR` comments are honoured; anyone else gets 👎 and a short explanation;
+- the job that runs the pull request's code has a read-only token, no secrets and no stored git credentials;
+- the GitHub App token is created only in the jobs that read the comment and write the answer, and those jobs never check out or run the pull request.
+
+The replies come from the **bisbis** GitHub App when the organization has its credentials, and from `github-actions[bot]` otherwise.
+
+## Running a suite by hand
+
+A suite is a script that writes JSON into `$OUT`; `bot/report.py` turns the results into the comment.
+
+```sh
+git clone https://github.com/lexcipher-sec/bisbis && cd bisbis
+PR=~/src/lexcipher-openssl BASE=~/src/lexcipher-openssl-main OUT=/tmp/r ROUNDS=3 \
+  lexcipher-openssl/bench.sh
+BISBIS_COMMAND=bench python3 bot/report.py /tmp/r > comment.md
+```
+
+Next: [reading a bisbis report](/docs/testing/reading-bisbis/), with real tables.

@@ -1,0 +1,76 @@
+---
+title: FAQ
+description: 'Short answers to the questions people ask first about running lexcipher.'
+sidebar:
+  order: 5
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+The short answers. Each one links to the page with the long one.
+</DeebSays>
+
+## Does lexcipher implement any cryptography?
+
+No. Every algorithm still runs in OpenSSL, or in the JDK and Bouncy Castle. lexcipher only decides what may run. See [What is lexcipher?](/docs/start/what-is-lexcipher/).
+
+## Which systems does it run on?
+
+- **lexcipher-openssl:** Linux with OpenSSL 3.5 or later. Packages for EL10 (AlmaLinux, Rocky, RHEL 10) and Debian 13, a container image, and tarballs. CI tests OpenSSL 3.5, 3.6 and 4.0, and both the `default` and `fips` backends.
+- **lexcipher-java:** Java 8 to 26 on Linux, glibc 2.34+ (EL9+, Debian 12+, Ubuntu 22.04+) or Alpine (musl), on x86-64 and arm64.
+
+See the [test matrix](/docs/testing/test-matrix/) and [Releases and upgrades](/docs/operations/releases/).
+
+## What happens if the policy is missing or broken?
+
+Nothing cryptographic works: lexcipher **fails closed**. If `policy.bin` is missing, unsigned, expired, corrupted or older than the installed one, the provider refuses to load, and the guard stops OpenSSL from falling back to `default`. The Java agent refuses application cryptography; the JVM's own randomness keeps working. Each process sends an `init_failed` event with the reason. See [Audit events](/docs/operations/audit-events/).
+
+## What does a refused call look like?
+
+The call fails the way the API already reports failure. In OpenSSL the fetch, `init` or key generation fails. In Java the call throws the exception it declares, with a message such as:
+
+```text
+lexcipher: DESede/CBC/PKCS5Padding denied by policy (table)
+DES/CBC denied by policy (table); MD5 audited (table)
+```
+
+The second line is `PBEWithMD5AndDES` under a policy that denies DES and audits MD5: every part that is not plainly allowed is listed, denied parts first.
+
+## How do I try a policy without breaking anything?
+
+Put its rules in `audit` mode. Every call still works, and every violation is reported to `lexcipher-auditd`. Move rules to `enforce` when the events show nothing still needs what they forbid. See the [rollout steps](/docs/operations/).
+
+## What does it cost?
+
+From bisbis runs on lexcipher-java pull requests (see [Reading a bisbis report](/docs/testing/reading-bisbis/)):
+
+- **The work itself barely changes.** Hashing 16 KiB with SHA-256, AES-256-GCM on 16 KiB and ECDSA P-384 signing were within 3 % of no lexcipher.
+- **Choosing an algorithm costs a little.** Repeated `MessageDigest.getInstance` calls ran about 18 to 20 % slower than with no agent; each takes about 50 ns without it.
+- **Start-up costs most.** A JVM that starts and computes one hash took 133 ms instead of 56 ms; one that loads 6000 classes, 490 ms instead of 345 ms.
+
+On the OpenSSL side, bisbis's `bench` suite compares `openssl speed`, TLS handshakes and HMAC under contention against the `default` provider on every pull request that asks for it.
+
+## Can I sign policies with my own key?
+
+Yes, with a build from source. Releases accept only policies signed by the lexcipher-sec release key. Build with `LEXCIPHER_TRUST_ANCHORS=<file> cargo build --release`; `lexcipherctl anchor key.pem` prints the line for that file. See [Releases and upgrades](/docs/operations/releases/).
+
+## Does it work in containers and Kubernetes?
+
+Yes. The policy must reach the container as a root-owned, regular file that is not group- or world-writable: baked into the image, or mounted from a `ConfigMap` or `Secret` with `subPath`, an `image` volume or a root-owned `hostPath`. A directory mount (a symlink) or a copy made by a non-root init container is refused. CI checks each way in a kind cluster. See [What the tests cover](/docs/testing/what-is-tested/#kubernetes-delivery).
+
+## Is the audit log signed?
+
+No. It is **hash-chained** with SHA-384: any change, deletion or reordering of a past record is detected by `lexcipher-auditd verify`. Ship the journal or the log off the host if you need to keep it safe from someone with write access. See [the hash-chained log](/docs/operations/audit-events/#the-hash-chained-log).
+
+## Will it break Tomcat's session ids?
+
+Not by default. Libraries such as Tomcat ask for `SHA1PRNG` by name. Under a deny-by-default policy the agent only **reports** that; it refuses it only with `-Dlexcipher.securerandom=enforce`. Read the audit events before you turn that on.
+
+## Can a program get around it?
+
+A program that loads OpenSSL's `default` provider itself, or points `OPENSSL_CONF` elsewhere, is stopped by the guard (`lexcipherctl guard enable`). A program with its own statically linked OpenSSL, another crypto library, or root access is out of reach. See [Security](/docs/operations/security/#known-limits).
+
+## Is it ready for production?
+
+Not yet. Both components are pre-release (0.x and 0.1.0-alpha): the policy format, the YAML schema and the command-line tools can change in a minor release. See [Status](/docs/operations/status/).

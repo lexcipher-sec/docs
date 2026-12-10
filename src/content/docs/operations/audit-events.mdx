@@ -1,0 +1,141 @@
+---
+title: Audit events
+description: 'What lexcipher reports, in which format, how events reach lexcipher-auditd, and how the log shows tampering.'
+sidebar:
+  order: 1
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import AuditPath from '../../../components/diagrams/operations/AuditPath.astro';
+import HashChain from '../../../components/diagrams/operations/HashChain.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Each decision worth knowing about becomes one small JSON event, sent without waiting to a local socket. `lexcipher-auditd` stamps it with the sender the kernel saw, prints it for journald, appends it to a hash-chained log and counts it for Prometheus. If the collector is down, events are dropped and counted: cryptography never waits for the log.
+</DeebSays>
+
+![The lexcipher owl auditing a call](../../../assets/scenes/audit.svg)
+
+## Where an event goes
+
+<AuditPath />
+
+The OpenSSL provider, the guard and the lexcipher-java native library share one audit module ([`audit.rs`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/crates/lexcipher-provider/src/audit.rs); CI checks that lexcipher-java's copy is identical). It sends each event as **one datagram** to `/run/lexcipher/audit.sock`:
+
+- The socket is **non-blocking**. If nobody listens, or the queue is full, the event is dropped and counted, and the socket reconnects on the next event (the collector may start later).
+- **Deduplication.** An event with the same operation, algorithm, decision, rule, violation and token flag as one sent less than `dedup_window_sec` ago is suppressed.
+- **Rate limit.** At most `max_events_per_min` events per process per minute; `0` means no limit.
+- Development builds (`debug-audit-stderr`) also print every event to stderr. The Java agent prints audit and deny decisions to stderr with `-Dlexcipher.log=true`.
+
+Both limits come from the policy:
+
+```yaml
+audit:
+  enabled: true            # false: no events at all
+  dedup_window_sec: 300    # default
+  max_events_per_min: 600  # default
+```
+
+## Decisions
+
+| `decision` | Sent when |
+|---|---|
+| `loaded` | the provider, or the Java agent, loaded the policy. Once per process: a heartbeat that says lexcipher is active there |
+| `audit_use` | an algorithm in `audit` mode in its table was used |
+| `audit_pass` | a rule in `audit` mode was violated; the operation went on |
+| `enforce_deny` | a rule in `enforce` mode, or a denied table entry, refused the call |
+| `init_failed` | the policy did not load, so the process has no cryptography. Not deduplicated or rate-limited |
+
+## The event
+
+An event is one JSON object, with `"v":1` as its format version. This one follows the provider's own unit test: an RSA-2048 signature under a rule that requires 3072 bits, in `audit` mode. The time, pid, profile, epoch and path are illustrative.
+
+```json
+{"v":1,"ts":1765380000,"pid":4242,"profile":"example-transitional","epoch":3,
+ "op":"sign","alg":"RSA","decision":"audit_pass","rule":"rsa.sign",
+ "violation":"KeyTooSmall","observed":2048,"required":3072,"exe":"/usr/bin/openssl"}
+```
+
+| Field | Meaning |
+|---|---|
+| `v` | format version, `1` |
+| `ts` | Unix time, seconds |
+| `pid` | the process id, as the process reports it |
+| `profile` | the policy's profile name |
+| `epoch` | the policy's epoch (it only goes up) |
+| `op` | the operation: `sign`, `verify`, `keygen`, `derive`, `mac`, `encrypt`, `decrypt`, … for OpenSSL; `java-digest`, `java-cipher`, `java-mac`, `java-kdf`, `java-jca`, `java-rsa`, `java-ec`, `java-dh`, `java-bc`, `java-tls`, `java-x509` and `java-init` for Java |
+| `alg` | the algorithm, as named where the decision was made |
+| `decision` | one of the five decisions above |
+| `rule` | the rule that decided: `rsa.sign`, `rsa.keygen`, `ec.keyexch`, `dh.keygen`, `pbkdf2`, `hmac`, …, or `table` for a table entry |
+| `violation`, `observed`, `required` | for a rule: what was wrong, the value seen and the value required |
+| `prov` | `lexcipher-pkcs11` when the key lives in a PKCS#11 token |
+| `exe` | the program's path |
+
+An `init_failed` event has no policy fields; it carries `"kind":"init_failed"`, `"op":"load"`, `"alg":"policy"` and a `reason`, such as the loader's refusal (`cannot open …`, a bad signature, an expired policy).
+
+## lexcipher-auditd
+
+The collector comes with the lexcipher-openssl packages and runs as a systemd unit:
+
+```ini
+# /usr/lib/systemd/system/lexcipher-auditd.service (excerpt)
+[Unit]
+# Start before services that use OpenSSL so their `loaded` events are not dropped.
+DefaultDependencies=no
+Before=sysinit.target
+
+[Service]
+ExecStart=/usr/bin/lexcipher-auditd run --socket /run/lexcipher/audit.sock --log /var/log/lexcipher/audit.log --metrics /var/lib/node_exporter/textfile/lexcipher.prom
+Restart=always
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+```
+
+```text
+lexcipher-auditd run [--socket P] [--log P] [--metrics P]
+lexcipher-auditd verify <log>
+```
+
+For each datagram it receives, the collector:
+
+1. reads the sender's **kernel-verified** pid and uid (`SO_PASSCRED`) and adds them as `peer_pid` and `peer_uid`, with `recv_ms`. If the pid the event claims differs, it adds `"pid_mismatch": true`. A datagram that is not a version-1 event is recorded as `"kind":"malformed"`;
+2. prints the event as one JSON line on stdout, which journald collects under systemd;
+3. with `--log`, appends it to the hash-chained log;
+4. with `--metrics`, counts it in a Prometheus text file, rewritten atomically every few seconds and at exit.
+
+The socket is mode `0666` because every process that uses OpenSSL must be able to report, whatever its user. The collector never answers the sender, so a slow or dead collector can only cost events, never speed.
+
+### In Kubernetes
+
+To send a Pod's events to a node-level `lexcipher-auditd`, mount the socket's directory read-only (connecting to a Unix socket does not need a writable mount). Use `type: Directory`, not `DirectoryOrCreate`, so the Pod cannot create it on the host:
+
+```yaml
+          volumeMounts:
+            - name: lexcipher-audit
+              mountPath: /run/lexcipher
+              readOnly: true
+      volumes:
+        - name: lexcipher-audit
+          hostPath:
+            path: /run/lexcipher
+            type: Directory
+```
+
+Without the socket, the policy is still enforced; only the events are lost.
+
+## The hash-chained log
+
+<HashChain />
+
+Each line of `--log` is a record with `seq`, `prev`, the `event` and `hash`. `hash` is SHA-384 of `prev`, a newline and the record without its `hash`; `prev` is the previous record's `hash`, and the first record's `prev` is 96 zeros. When the collector restarts, it continues the chain from the last record.
+
+```sh
+lexcipher-auditd verify /var/log/lexcipher/audit.log
+# /var/log/lexcipher/audit.log: hash chain OK (1234 records)
+```
+
+On failure, `verify` gives the file and line of the first broken record and why: `hash mismatch (record modified)`, `prev does not match the previous record (record removed or reordered)` or `sequence gap`.
+
+<Aside type="note" title="Tamper evidence, not secrecy">
+The chain shows that a record was changed, removed or reordered. It does not hide the events, and it does not stop someone with write access from truncating the end of the file or rewriting the whole chain: ship the journald stream or the log off the host if that matters.
+</Aside>
