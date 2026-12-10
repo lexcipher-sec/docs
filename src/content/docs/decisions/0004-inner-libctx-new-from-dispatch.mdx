@@ -1,0 +1,53 @@
+---
+title: '0004: The backend lives in an inner library context'
+description: 'lexcipher creates its own library context with OSSL_LIB_CTX_new_from_dispatch and loads the backend there, so calls to the backend never route back into lexcipher.'
+sidebar:
+  order: 4
+  label: '0004 · Inner library context'
+---
+
+import InnerLibctx from '../../../components/diagrams/decisions/D1_InnerLibctx.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+The provider makes a decision and then has to hand the work to a real backend: `fips` or `default`. The trap is recursion. If lexcipher simply asks libcrypto for "SHA-256", libcrypto may pick lexcipher again, and the call loops.
+
+OpenSSL offers three ways to create a library context:
+
+| Call | What you get | Problem |
+|---|---|---|
+| `OSSL_LIB_CTX_new()` | A fully detached context | No core upcalls, so core BIOs and error reporting break. |
+| `OSSL_LIB_CTX_new_child()` | A context that mirrors the parent's providers | The mirror includes lexcipher itself. Every fetch would need a property query to skip it, and one missed query recurses. |
+| `OSSL_LIB_CTX_new_from_dispatch()` | An independent context, wired to the core upcalls | No mirroring, and nothing missing. |
+
+## Decision
+
+- **lexcipher creates the inner context with `OSSL_LIB_CTX_new_from_dispatch(handle, in)`** and explicitly loads the backend into it with `OSSL_PROVIDER_load`.
+- **`default` and `fips` are not activated in the application's own (parent) context.** The only way to reach them is through lexcipher.
+
+<InnerLibctx />
+
+## Consequences
+
+- **No recursion, and the backend is entirely under lexcipher's control.**
+- **lexcipher fetches the backend's algorithms itself:**
+  - the algorithm tables come from `OSSL_PROVIDER_query_operation`;
+  - the backend's provider context comes from `OSSL_PROVIDER_get0_provider_ctx`.
+  
+  [0016](/docs/decisions/0016-provctx-aliasing/) turns that second call into the core of the design.
+- **Loading `fips.so` inside an inner context was unproven when this was written.** It needs `fips.so`'s own configuration and its integrity self-check. It was flagged as a top risk for the proof of concept, and it worked.
+- **The application's context needs something active that isn't `default`.** Otherwise libcrypto auto-loads `default` when lexcipher fails. That something is the guard provider described in [0009](/docs/decisions/0009-fail-closed-semantics/).
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| `new_child()` plus property queries to skip lexcipher | Fragile: one missed query recurses. |
+| `new()` | Breaks the core BIO and error upcalls. |
+
+## Related
+
+- [0005: What gets wrapped](/docs/decisions/0005-passthrough-dispatch-wrapping/).
+- [0006: How the backend is chosen](/docs/decisions/0006-backend-selection/).

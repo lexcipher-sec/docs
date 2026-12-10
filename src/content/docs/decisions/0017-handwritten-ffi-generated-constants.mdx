@@ -1,0 +1,47 @@
+---
+title: '0017: Hand-written FFI, with constants generated from the system headers'
+description: 'No bindgen or libclang. A build script compiles and runs a tiny C program against the installed OpenSSL headers to produce every constant and struct layout; function declarations are written by hand.'
+sidebar:
+  order: 17
+  label: '0017 · FFI without bindgen'
+---
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02 · replaces the bindgen part of <a href="/docs/decisions/0002-rust-monorepo/">0002</a></p>
+
+## Context
+
+`bindgen` needs `libclang`. It isn't installed on the development or target hosts (EL10 without `clang-devel`), and requiring it on every build host is friction for a very small gain.
+
+lexcipher uses a small, stable part of the OpenSSL API: about 25 functions, about 60 constants and 4 structs.
+
+## Decision
+
+- **Constants and layouts come from the headers themselves.** `lexcipher-ossl-sys/build.rs` writes a C program that `printf`s every constant, and the `sizeof` and `offsetof` of every struct. It compiles that program with the system C compiler against the installed OpenSSL headers, runs it, and `include!`s the output. So the Rust constants always equal the headers being linked against, and the struct layouts are checked by compile-time asserts.
+- **Function declarations are written by hand**, copied from the OpenSSL 3.0 headers, the oldest supported ABI. Newer functions are only used after a run-time check.
+- **Constants that only exist in newer headers are generated as `Option<c_int>`.** The code has to handle their absence explicitly.
+
+```rust
+// lexcipher-ossl-sys/build.rs (excerpt)
+//! No bindgen/libclang. Constants and struct layouts are *generated from the
+//! system OpenSSL headers* by compiling and running a tiny C program, so the Rust values
+//! cannot drift from the headers we link against. Function signatures are hand-written
+//! in `src/lib.rs` and kept small.
+const INT_CONSTS: &[&str] = &[
+    // operations
+    "OSSL_OP_DIGEST",
+    "OSSL_OP_CIPHER",
+    // ...
+];
+```
+
+## Consequences
+
+- **A build only needs `cc` and the OpenSSL development headers**, which linking requires anyway.
+- **Hand-written signatures can still be wrong.** The mitigations are to keep the list small, and to have integration tests that call every declared function.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| `bindgen` | Needs `libclang` on every build host. |
+| The `openssl-sys` crate | Doesn't expose the provider API. |

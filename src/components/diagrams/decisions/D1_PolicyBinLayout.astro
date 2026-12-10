@@ -1,0 +1,79 @@
+---
+/** ADR 0008: policy.bin is a fixed little-endian layout, read at fixed offsets; one 2-bit mode per algorithm. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 400" xml:space="preserve" role="img" aria-label="policy.bin: a header (magic LXCP, format version, epoch, validity window, backend, minimum OpenSSL, profile id), the mode tables (one 2-bit mode for each of 256 algorithm ids, per operation class), the rule blocks (RSA, EC, DH, PBKDF2, HMAC, TLS, X.509, audit), then the signature trailer. The signature covers everything before the trailer. Mode values: 0 unspecified, 1 deny, 2 audit, 3 allow.">
+    <defs>
+      <filter id="pb-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="pb-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .pb-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .pb-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .pb-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .pb-box { stroke: #151515; stroke-width: 2.4; }
+      .pb-ln { fill: none; stroke: #151515; stroke-width: 2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="pb-lbl">policy.bin, OFFSET 0 →</text>
+
+    <g filter="url(#pb-rough)">
+      <path class="pb-ln" d="M24 64 L24 52 L752 52 L752 64" style="stroke:#047857"></path>
+      <rect class="pb-box" x="24" y="76" width="230" height="170" rx="6" fill="#FFFFFF"></rect>
+      <rect class="pb-box" x="254" y="76" width="230" height="170" rx="6" fill="#DBEAFE"></rect>
+      <rect class="pb-box" x="484" y="76" width="268" height="170" rx="6" fill="#FFEDD5"></rect>
+      <rect class="pb-box" x="770" y="76" width="206" height="170" rx="6" fill="#FBE3E1"></rect>
+      <path class="pb-ln" d="M369 246 C369 280 300 284 290 300" marker-end="url(#pb-ah)"></path>
+      <rect x="40" y="304" width="58" height="40" rx="4" fill="#F3F4F6" stroke="#151515" stroke-width="2"></rect>
+      <rect x="98" y="304" width="58" height="40" rx="4" fill="#FBE3E1" stroke="#151515" stroke-width="2"></rect>
+      <rect x="156" y="304" width="58" height="40" rx="4" fill="#FEF3C7" stroke="#151515" stroke-width="2"></rect>
+      <rect x="214" y="304" width="58" height="40" rx="4" fill="#E3F4EC" stroke="#151515" stroke-width="2"></rect>
+    </g>
+
+    <text x="340" y="46" class="pb-ts" text-anchor="middle" style="fill:#047857">signed region [0, payload_len)</text>
+    <text x="873" y="46" class="pb-ts" text-anchor="middle" style="fill:#B91C1C">trailer</text>
+
+    <text x="40" y="102" class="pb-t" font-weight="700">header</text>
+    <text x="40" y="126" class="pb-ts">magic "LXCP"</text>
+    <text x="40" y="144" class="pb-ts">format_version</text>
+    <text x="40" y="162" class="pb-ts">epoch</text>
+    <text x="40" y="180" class="pb-ts">not_before / not_after</text>
+    <text x="40" y="198" class="pb-ts">backend, min_openssl</text>
+    <text x="40" y="216" class="pb-ts">profile_id</text>
+    <text x="40" y="234" class="pb-ts">reserved = 0</text>
+
+    <text x="270" y="102" class="pb-t" font-weight="700">mode tables</text>
+    <text x="270" y="126" class="pb-ts">one per op class</text>
+    <text x="270" y="144" class="pb-ts">256 algorithm ids</text>
+    <text x="270" y="162" class="pb-ts">× 2 bits = 64 bytes</text>
+    <text x="270" y="190" class="pb-ts">+ class defaults</text>
+
+    <text x="500" y="102" class="pb-t" font-weight="700">rule blocks</text>
+    <text x="500" y="126" class="pb-ts">rsa[4]  ec[4]  dh[2]</text>
+    <text x="500" y="144" class="pb-ts">pbkdf2  hmac</text>
+    <text x="500" y="162" class="pb-ts">tls  x509  audit</text>
+    <text x="500" y="190" class="pb-ts">min bits, curves,</text>
+    <text x="500" y="208" class="pb-ts">digest sets (256-bit)</text>
+
+    <text x="786" y="102" class="pb-t" font-weight="700">signature</text>
+    <text x="786" y="126" class="pb-ts">sig_alg  (u16)</text>
+    <text x="786" y="144" class="pb-ts">sig_len  (u16)</text>
+    <text x="786" y="162" class="pb-ts">DER bytes</text>
+    <text x="786" y="190" class="pb-ts">variable length:</text>
+    <text x="786" y="208" class="pb-ts">room for ML-DSA</text>
+
+    <text x="69" y="329" class="pb-ts" text-anchor="middle">0</text>
+    <text x="127" y="329" class="pb-ts" text-anchor="middle">1</text>
+    <text x="185" y="329" class="pb-ts" text-anchor="middle">2</text>
+    <text x="243" y="329" class="pb-ts" text-anchor="middle">3</text>
+    <text x="69" y="364" class="pb-lbl" text-anchor="middle">unspec.</text>
+    <text x="127" y="364" class="pb-lbl" text-anchor="middle" style="fill:#B91C1C">deny</text>
+    <text x="185" y="364" class="pb-lbl" text-anchor="middle" style="fill:#B45309">audit</text>
+    <text x="243" y="364" class="pb-lbl" text-anchor="middle" style="fill:#047857">allow</text>
+    <text x="300" y="320" class="pb-ts">algorithm i lives in byte i/4, bits 2·(i%4).</text>
+    <text x="300" y="340" class="pb-ts">"unspecified" falls back to the class default.</text>
+    <text x="300" y="370" class="pb-ts" style="fill:#64748B">Every integer is little-endian with alignment 1: no packed structs.</text>
+  </svg>
+  <figcaption>The provider never parses: it verifies the signature, then reads fields at fixed offsets. The same Rust crate (lexcipher-format) defines this layout for the compiler, the provider and the Java engine.</figcaption>
+</figure>

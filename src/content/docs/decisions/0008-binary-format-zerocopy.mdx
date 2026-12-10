@@ -1,0 +1,48 @@
+---
+title: '0008: A fixed little-endian layout with zerocopy, no packed structs'
+description: 'policy.bin is a fixed layout of little-endian fields with alignment 1, read with zerocopy. One 2-bit mode per algorithm id replaces per-class bitmasks.'
+sidebar:
+  order: 8
+  label: '0008 · Binary format'
+---
+
+import PolicyBinLayout from '../../../components/diagrams/decisions/D1_PolicyBinLayout.astro';
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a> (<code>lexcipher-format</code>)</p>
+
+## Context
+
+The first sketch of the format was a C struct with `__attribute__((packed))` and `u64` fields. It had two problems.
+
+- **Packed structs are dangerous in Rust.** A reference to a field of a `#[repr(packed)]` struct can be unaligned, and that is undefined behaviour waiting to happen.
+- **Per-class `u64` bitmasks cap each class at 64 algorithms.** They also need a pair of masks (allow and audit) for every class.
+
+## Decision
+
+- **Every multi-byte field is a `zerocopy::little_endian` type.** These have alignment 1, so every struct is safe to read at any offset without `packed`.
+- **Modes are a table of 2-bit entries, one per algorithm.** Each operation class has a table covering 256 stable algorithm ids. A mode is 0 (unspecified: fall back to the class default), 1 (deny), 2 (audit) or 3 (allow). This replaces the per-class allow and audit masks.
+- **Sets of algorithms are 256-bit `AlgSet`s.** For example, the digests allowed with RSA signatures.
+- **Size and layout are fixed and checked:**
+  - sizes are asserted at compile time;
+  - reserved bytes must be zero;
+  - golden-file tests pin the layout.
+
+<PolicyBinLayout />
+
+## Consequences
+
+- **One definition is read everywhere.** The same `lexcipher-format` code reads the file in the compiler, in the provider, in `lexcipherctl inspect`, and in the Java agent's engine. It can also be tested under `miri`.
+- **Algorithm ids form a registry that is stable forever.** An id is never reused. A new algorithm gets a new id, and the format version changes when a layout changes.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A `packed` C-style struct | Undefined-behaviour risk in Rust. |
+| Protobuf, CBOR or FlatBuffers | Each needs a parser inside the provider, which [0003](/docs/decisions/0003-compiled-signed-policy/) rules out. |
+
+## Related
+
+- [0003: Compiled, signed policy](/docs/decisions/0003-compiled-signed-policy/).
+- [0007: Signature](/docs/decisions/0007-policy-signature-algorithm/): the trailer after the signed region.
+- ADR 0024 extends the registry to every OpenSSL operation class (format v2).

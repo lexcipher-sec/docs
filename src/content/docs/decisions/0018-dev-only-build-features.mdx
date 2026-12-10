@@ -1,0 +1,57 @@
+---
+title: '0018: Development-only provider features'
+description: 'Unsigned policies, a policy-path override and audit events on stderr exist only behind Cargo features bundled as dev. Release builds have none of them, and CI checks the shipped .so for their markers.'
+sidebar:
+  order: 18
+  label: '0018 · Dev-only features'
+---
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02</p>
+
+## Context
+
+Two needs conflicted with the release rules:
+
+- **The proof of concept had to exercise the full load path before signing existed.**
+- **Tests have to point the provider at temporary policy files owned by an ordinary user.** Release builds only accept the fixed path, and a root-owned file.
+
+## Decision
+
+Cargo features on `lexcipher-provider` (and on `lexcipher-guard`), bundled as `dev`:
+
+| Feature | What it allows |
+|---|---|
+| `dev-unsigned-policy` | Accept a trailer with `sig_alg = 0` (unsigned). |
+| `test-policy-path` | Honour `LEXCIPHER_TEST_POLICY_PATH`, and accept files owned by the effective user. |
+| `debug-audit-stderr` | Print every audit event to stderr as well. |
+
+**Release builds have none of them:**
+
+- an unsigned policy is rejected (`SigAlgNotAccepted`);
+- the path is the constant `/etc/lexcipher/policy.bin`;
+- the file must be owned by root.
+
+```toml
+# lexcipher-provider/Cargo.toml
+[features]
+dev-unsigned-policy = []   # accept sig_alg = None
+test-policy-path = []      # honour LEXCIPHER_TEST_POLICY_PATH
+debug-audit-stderr = []    # print audit events to stderr
+dev = ["dev-unsigned-policy", "test-policy-path", "debug-audit-stderr"]
+```
+
+```sh
+# Development: an unsigned policy, which only a dev build accepts
+lexcipherctl build profile.yaml --out policy.bin --unsigned
+```
+
+## Consequences
+
+- **CI proves every shipped `.so` is a release build.** Release and packaging jobs run `tools/check-release-so.sh` on the provider and on the guard. It fails if the library contains any dev or test hook marker (`LEXCIPHER_TEST_POLICY_PATH`, the test audit socket, and so on), or if it trusts the test-only signing key.
+- **Unsigned policies say so.** `lexcipherctl build --unsigned` exists for development, and release providers refuse its output.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| A development signing key checked into the repository, trusted by every build | It makes committing private keys normal. The tests do use a key marked TEST-ONLY, but only test builds trust it, and the release check above fails any `.so` that does. |

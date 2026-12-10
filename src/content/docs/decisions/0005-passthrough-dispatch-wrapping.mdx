@@ -1,0 +1,57 @@
+---
+title: '0005: Wrap only what needs a decision; keep the backend''s key objects'
+description: 'Three tiers: digests, ciphers, MACs, KDFs and RAND pass straight through; signature-style operations get a small checking context; key management wraps key generation only. Keys stay the backend''s own objects.'
+sidebar:
+  order: 5
+  label: '0005 · Wrap only what decides'
+---
+
+import DispatchTiers from '../../../components/diagrams/decisions/D1_DispatchTiers.astro';
+
+<p><span class="lx-pill accepted">Accepted</span> · 2026-12-02 · tier T0 refined by <a href="/docs/decisions/0016-provctx-aliasing/">0016</a></p>
+
+## Context
+
+The first plan wrapped every dispatch table and put a wrapper struct around every key. That multiplies three things:
+
+- **Code**: every function of every algorithm gets a wrapper.
+- **Overhead**: an extra indirection on every call.
+- **Divergence from upstream.** Functions like `EVP_PKEY_eq`, `X509_verify` and `SSL_CTX_check_private_key` compare key objects, and a wrapped key behaves subtly differently from a real one.
+
+The key observation is this: libcrypto hands back to a provider whatever object that provider returned from `newctx`, `gen` or `import`. If lexcipher returns the backend's own object, libcrypto will pass the backend's own object back. Nothing in between needs wrapping.
+
+## Decision
+
+Three tiers, by what the policy needs to see.
+
+<DispatchTiers />
+
+| Tier | Operations | What lexcipher does |
+|---|---|---|
+| **T0** | digest, cipher, MAC, KDF, RAND | Wraps only the functions that take lexcipher's provider context. It returns the backend's algorithm context, and every function that takes that context is the backend's own pointer. |
+| **T1** | signature, asymmetric cipher, key exchange, KEM, PBKDF2, HMAC | A small `WrapCtx`. It checks at the point of use, against the backend context's **effective** parameters (read with `get_ctx_params`), cached per context. |
+| **T2** | key management | Wraps only the key-generation context. Key data stays the backend's object, and the key size is read through the backend's keymgmt `get_params`. |
+
+Per-algorithm dispatch uses `extern "C"` trampolines generated with const generics, indexed by slot.
+
+## Consequences
+
+- **Zero hot-path overhead for T0**, and far less code.
+- **Upstream key semantics are preserved**, because keys are never wrapped.
+- **Two things depend on the backend:**
+  - every parameter the policy needs must be readable from the backend's contexts;
+  - key data must round-trip through the backend unchanged.
+
+  Both were risks for the proof of concept.
+- **There is a `MAX_SLOTS` build constant per operation**, which caps how many algorithms of one kind can carry a trampoline.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Wrap everything, with a wrapper key (the original plan) | More code, more divergence, more overhead. |
+| Parse the `OSSL_PARAM`s passed to `set_ctx_params` | Duplicates OpenSSL's defaulting logic, and misses defaults that are never set explicitly. Reading the *effective* parameters back doesn't have that gap. |
+
+## Superseded in part
+
+[0016](/docs/decisions/0016-provctx-aliasing/) removes even the T0 wrappers. lexcipher returns the backend's provider context as its own, so T0 algorithms are exported with the backend's dispatch table, unmodified.

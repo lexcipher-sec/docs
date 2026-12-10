@@ -1,0 +1,69 @@
+---
+/** ADR 0009: fail closed. If lexcipher can't load a valid policy, the guard provider keeps default from auto-loading, so every crypto call fails. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 425" xml:space="preserve" role="img" aria-label="At start-up libcrypto reads openssl.cnf and activates the guard provider and lexcipher. lexcipher checks the policy file: present, root-owned, signature valid, inside its validity window, expected backend, supported format and OpenSSL version. If every check passes, the policy is enforced. If any fails, lexcipher's init fails, only the guard is active, and every digest, cipher, key and random call fails as unsupported. Without the guard, libcrypto would silently auto-load default and run with no policy.">
+    <defs>
+      <filter id="fc-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="13"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="fc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .fc-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .fc-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .fc-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .fc-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .fc-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="fc-lbl">PROCESS START-UP</text>
+    <text x="330" y="30" class="fc-lbl">lexcipher's init refuses unless</text>
+
+    <g filter="url(#fc-rough)">
+      <rect class="fc-box" x="24" y="52" width="250" height="96" rx="10"></rect>
+      <path class="fc-ln" d="M274 100 L326 100" marker-end="url(#fc-ah)"></path>
+      <rect class="fc-box" x="330" y="44" width="300" height="214" rx="10" style="fill:#DBEAFE"></rect>
+      <path class="fc-box" d="M700 152 L770 102 L840 152 L770 202 Z" style="fill:#FEF3C7"></path>
+      <path class="fc-ln" d="M630 152 L696 152" marker-end="url(#fc-ah)"></path>
+      <path class="fc-ln" d="M840 152 C880 152 890 120 890 92" style="stroke:#047857" marker-end="url(#fc-ah)"></path>
+      <rect x="820" y="44" width="160" height="46" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <path class="fc-ln" d="M770 202 L770 286" style="stroke:#B91C1C" marker-end="url(#fc-ah)"></path>
+      <rect x="560" y="290" width="420" height="120" rx="10" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.4"></rect>
+      <rect x="24" y="290" width="470" height="120" rx="10" fill="#FBF8F1" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="6 5"></rect>
+      <path d="M450 300 L476 326 M476 300 L450 326" fill="none" stroke="#B91C1C" stroke-width="3" stroke-linecap="round"></path>
+    </g>
+
+    <text x="40" y="80" class="fc-t" font-weight="700">openssl.cnf</text>
+    <text x="40" y="104" class="fc-ts">activate: guard (null/base)</text>
+    <text x="40" y="122" class="fc-ts">activate: lexcipher</text>
+    <text x="40" y="140" class="fc-ts">config_diagnostics = 1</text>
+
+    <text x="346" y="70" class="fc-ts">1  file present and readable</text>
+    <text x="346" y="92" class="fc-ts">2  root-owned, safe file mode</text>
+    <text x="346" y="114" class="fc-ts">3  supported format version</text>
+    <text x="346" y="136" class="fc-ts">4  signature valid</text>
+    <text x="346" y="158" class="fc-ts">5  now in [not_before, not_after]</text>
+    <text x="346" y="180" class="fc-ts">6  backend matches the policy</text>
+    <text x="346" y="202" class="fc-ts">7  OpenSSL ≥ min_openssl</text>
+    <text x="346" y="238" class="fc-lbl">any failure: init returns 0</text>
+
+    <text x="770" y="148" class="fc-ts" text-anchor="middle">all</text>
+    <text x="770" y="164" class="fc-ts" text-anchor="middle">pass?</text>
+    <text x="900" y="72" class="fc-t" text-anchor="middle" style="fill:#047857" font-weight="700">enforced</text>
+    <text x="852" y="134" class="fc-lbl" style="fill:#047857">yes</text>
+    <text x="780" y="250" class="fc-lbl" style="fill:#B91C1C">no</text>
+
+    <text x="576" y="318" class="fc-t" style="fill:#B91C1C" font-weight="700">fail closed</text>
+    <text x="576" y="342" class="fc-ts">only the guard is active: no digest,</text>
+    <text x="576" y="360" class="fc-ts">cipher, keymgmt or RAND anywhere,</text>
+    <text x="576" y="378" class="fc-ts">so every crypto call fails "unsupported".</text>
+    <text x="576" y="398" class="fc-ts" style="fill:#64748B">loud, not silently non-compliant</text>
+
+    <text x="40" y="318" class="fc-t" font-weight="700">without the guard</text>
+    <text x="40" y="342" class="fc-ts">libcrypto auto-loads "default" when no</text>
+    <text x="40" y="360" class="fc-ts">provider is active: the host runs with</text>
+    <text x="40" y="378" class="fc-ts">NO policy and nobody notices.</text>
+    <text x="40" y="398" class="fc-ts" style="fill:#64748B">so the guard is a security requirement</text>
+  </svg>
+  <figcaption>OpenSSL 3.5 starts the process even when a provider's init fails. lexcipher stays fail-closed anyway, because the always-active guard leaves no algorithm for the call to use.</figcaption>
+</figure>

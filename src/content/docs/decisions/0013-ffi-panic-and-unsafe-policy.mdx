@@ -1,0 +1,63 @@
+---
+title: '0013: Panics never cross into C, and unsafe stays in a few files'
+description: 'Every exported C entry point catches Rust panics and turns them into an OpenSSL error. unsafe code is denied workspace-wide except in the FFI layer. The provider starts no threads and installs no handlers.'
+sidebar:
+  order: 13
+  label: '0013 · Panics and unsafe'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a></p>
+
+## Context
+
+The provider lives in processes that `fork()`, handle signals, and must not die. That rules out both of the easy answers for panics:
+
+- **A Rust panic that unwinds into C code is undefined behaviour.**
+- **`panic = "abort"` would kill `sshd` or `nginx`** on any bug in lexcipher.
+
+## Decision
+
+- **Catch every panic at the boundary.** The build uses `panic = "unwind"`, and every `extern "C"` entry point is wrapped in `ffi_guard(fail, || …)`. That is `catch_unwind`: on a panic it raises an OpenSSL error and returns the function's failure value.
+- **Deny `unsafe` everywhere except the FFI layer.** `unsafe_code = "deny"` is set for the whole workspace. It's allowed only in the FFI layer: `lexcipher-ossl-sys`, the provider's entry points, and its trampolines. Every `unsafe` block carries a `// SAFETY:` comment that explains why it's sound.
+- **Stay a good guest in someone else's process.** The provider:
+  - creates no threads;
+  - installs no signal or `atfork` handlers;
+  - holds no lock across calls into OpenSSL;
+  - keeps its state immutable after init.
+- **Export one symbol only: `OSSL_provider_init`.**
+
+```rust
+// lexcipher-provider/src/lib.rs
+pub(crate) fn ffi_guard<R>(fail: R, f: impl FnOnce() -> R) -> R {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or(fail)
+}
+```
+
+```toml
+# Cargo.toml (workspace)
+[workspace.lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[workspace.lints.clippy]
+undocumented_unsafe_blocks = "deny"   # every unsafe block needs its // SAFETY: comment
+
+[profile.release]
+panic = "unwind"          # unwind, so catch_unwind works at every FFI boundary
+```
+
+## Consequences
+
+- **A bug becomes a failed crypto operation, not a crashed daemon.**
+- **The binary is slightly larger**, because it carries unwind tables.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| `panic = "abort"` | One bug would take down every process that loaded the provider. |
+
+## Related
+
+- [0002: Rust workspace](/docs/decisions/0002-rust-monorepo/).
+- [0019: Error reporting](/docs/decisions/0019-error-reporting/): how the error raised on a panic reaches the application.

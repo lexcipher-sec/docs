@@ -1,0 +1,52 @@
+---
+title: '0007: Sign policy.bin with ECDSA P-384, verified by the backend'
+description: 'The policy signature is ECDSA P-384 with SHA-384, verified inside the process by the FIPS or default backend against public keys built into the provider. No extra crypto library is linked in.'
+sidebar:
+  order: 7
+  label: '0007 · Policy signature'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a> · signing details refined by ADR 0025</p>
+
+## Context
+
+Whoever can write `policy.bin` decides what cryptography every process is allowed to use, so the file has to be signed. The provider then has to verify that signature inside every process. Two constraints shape the choice:
+
+- **Ed25519 isn't in `fips.so` before OpenSSL 3.4/3.5**, and older hosts still run OpenSSL 3.0.
+- **A verifier of our own** (for example `ed25519-dalek`) would put non-validated cryptographic code inside every process, next to the validated module.
+
+## Decision
+
+- **The algorithm is ECDSA over P-384 with SHA-384**, signature in DER (`sig_alg = 1`).
+- **The provider verifies it through the backend**: the same `fips` or `default` provider it delegates to.
+- **The public keys it trusts are built into the provider at build time.** In lexcipher-openssl they're passed as `LEXCIPHER_TRUST_ANCHORS`: one uncompressed P-384 point per line, as printed by `lexcipherctl anchor`. A build with no anchors trusts no key, so every signed policy fails closed.
+- **Signing happens offline**, with a key kept off the hosts. `lexcipherctl build --sign-key` signs with the `openssl` command-line tool; an HSM can hold the key through PKCS#11.
+- **The trailer is variable-length**, so ML-DSA-65 can be added later as `sig_alg = 3` without changing the format.
+
+```sh
+# Sign at build time (the key stays on the signing machine)
+lexcipherctl build profile.yaml --out policy.bin --sign-key policy-signing.pem
+
+# Print the public point to build into the provider as a trust anchor
+lexcipherctl anchor policy-signing.pem
+```
+
+## Consequences
+
+- **It works on OpenSSL 3.0 FIPS and on 3.5**, with no extra crypto library.
+- **Rotating the key means building a new provider**, because the public key is built in. That's acceptable, and it needs a documented rotation runbook. Building in several anchors (the current key and the next one) makes rotation a policy change instead of an emergency rebuild.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Ed25519 through the backend | Fails on OpenSSL 3.0 FIPS. |
+| Ed25519 through `ed25519-dalek` | Extra, non-validated crypto in every process. |
+| RSA-PSS-3072 | Larger keys and signatures, no advantage. |
+| HMAC | A symmetric key would have to sit on every host, and anyone holding it could sign. |
+
+## Related
+
+- [0006: Backend selection](/docs/decisions/0006-backend-selection/): why the backend can't be named only inside the signed file.
+- [0008: Binary layout](/docs/decisions/0008-binary-format-zerocopy/): where the signature lives.
+- [0018: Dev-only features](/docs/decisions/0018-dev-only-build-features/): unsigned policies exist only in development builds.

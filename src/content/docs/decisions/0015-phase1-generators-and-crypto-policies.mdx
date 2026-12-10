@@ -1,0 +1,51 @@
+---
+title: '0015: On Enterprise Linux, work with crypto-policies instead of replacing openssl.cnf'
+description: 'On RHEL-family systems lexcipherctl writes a crypto-policies subpolicy module and an openssl.d drop-in, then runs update-crypto-policies. Elsewhere it writes an openssl.cnf include directly.'
+sidebar:
+  order: 15
+  label: '0015 · crypto-policies on EL'
+---
+
+<p><span class="lx-pill proposed">Proposed</span> · 2026-12-02 · in force in <a href="https://github.com/lexcipher-sec/lexcipher-openssl">lexcipher-openssl</a> (<code>lexcipherctl gen</code> / <code>apply</code>)</p>
+
+## Context
+
+On RHEL, AlmaLinux and Rocky, `/etc/pki/tls/openssl.cnf` includes the output of **crypto-policies**. `update-crypto-policies` regenerates the configuration of OpenSSL, GnuTLS, NSS, Java and OpenSSH together.
+
+Writing our own `openssl.cnf` there would fight that tool, and it would be overwritten the next time someone changed the system policy.
+
+EL10 supports custom policies and **subpolicy modules** (`.pmod` files). It even ships some, such as `NO-PQ` and `TEST-PQ`.
+
+## Decision
+
+**On Enterprise Linux**, `lexcipherctl` writes two files and lets the OS tool do the rest:
+
+| File | What it does |
+|---|---|
+| `/etc/crypto-policies/policies/modules/LEXCIPHER.pmod` | The TLS layer: protocols, groups and signature algorithms from the profile's `tls:` section. |
+| `/etc/pki/tls/openssl.d/lexcipher.conf` | A drop-in that activates the lexcipher provider and its guard. |
+
+`lexcipherctl apply` then runs `update-crypto-policies --set <base>:LEXCIPHER`, for example `DEFAULT:LEXCIPHER`.
+
+**Everywhere else**, it writes an `openssl.cnf` include fragment directly. The original plan also mentioned `java.security` and `sshd_config.d` drop-ins here; Java later became its own component, [lexcipher-java](/docs/java/).
+
+```sh
+# See what would be written, without touching the system
+lexcipherctl gen pmod       profile.yaml
+lexcipherctl gen el-dropin  profile.yaml
+lexcipherctl gen openssl-cnf profile.yaml
+
+# Install for real (stages, smoke-tests, then switches)
+lexcipherctl apply profile.yaml --policy policy.bin
+```
+
+## Consequences
+
+- **The TLS settings reach Java, GnuTLS, NSS and OpenSSH on EL at no extra cost**, and lexcipher stays compatible with the OS tooling.
+- **One thing had to be proven:** that the provider can be activated alongside the includes crypto-policies writes, without a conflict. It was, and it surfaced a real case. The `pkcs11-provider` package installs its own `openssl.d` file, and OpenSSL reads that directory in order, so the last file wins. `apply` therefore takes that file over while it exists, and `rollback` restores the package's original.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Always generate a raw `openssl.cnf` | Conflicts with crypto-policies on EL, and duplicates work Red Hat already does. |

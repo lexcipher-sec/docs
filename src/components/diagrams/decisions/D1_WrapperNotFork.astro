@@ -1,0 +1,65 @@
+---
+/** ADR 0001: lexcipher is a provider between libcrypto and the distro's unmodified backend; forking OpenSSL and LD_PRELOAD were rejected. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 420" xml:space="preserve" role="img" aria-label="An application calls libcrypto, which reads openssl.cnf and routes the call to the lexcipher provider. The provider checks the policy and delegates the cryptography to the distribution's unmodified fips.so or default provider. Patching OpenSSL and an LD_PRELOAD interposer on EVP functions were rejected.">
+    <defs>
+      <filter id="w1-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="w1-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .w1-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .w1-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .w1-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .w1-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .w1-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+      .w1-x { fill: none; stroke: #B91C1C; stroke-width: 3; stroke-linecap: round; }
+    </style>
+
+    <text x="24" y="30" class="w1-lbl">YOUR PROCESS</text>
+    <text x="360" y="30" class="w1-lbl">LEXCIPHER SHIPS</text>
+    <text x="670" y="30" class="w1-lbl">THE DISTRO SHIPS, UNCHANGED</text>
+
+    <g filter="url(#w1-rough)">
+      <rect class="w1-box" x="24" y="56" width="250" height="78" rx="10"></rect>
+      <rect class="w1-box" x="24" y="178" width="250" height="96" rx="10"></rect>
+      <rect class="w1-box" x="360" y="170" width="250" height="112" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="w1-box" x="670" y="170" width="300" height="112" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="w1-ln" d="M149 134 L149 174" marker-end="url(#w1-ah)"></path>
+      <path class="w1-ln" d="M274 226 C310 226 320 226 356 226" marker-end="url(#w1-ah)"></path>
+      <path class="w1-ln" d="M610 226 C640 226 640 226 666 226" marker-end="url(#w1-ah)"></path>
+      <rect x="360" y="318" width="250" height="80" rx="8" fill="#FBF8F1" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="6 5"></rect>
+      <rect x="670" y="318" width="300" height="80" rx="8" fill="#FBF8F1" stroke="#9CA3AF" stroke-width="2" stroke-dasharray="6 5"></rect>
+      <path class="w1-x" d="M580 330 L598 348 M598 330 L580 348"></path>
+      <path class="w1-x" d="M940 330 L958 348 M958 330 L940 348"></path>
+    </g>
+
+    <text x="149" y="90" class="w1-t" text-anchor="middle" font-weight="700">application</text>
+    <text x="149" y="114" class="w1-ts" text-anchor="middle">sshd · nginx · curl · python</text>
+    <text x="149" y="212" class="w1-t" text-anchor="middle" font-weight="700">libcrypto</text>
+    <text x="149" y="236" class="w1-ts" text-anchor="middle">EVP_*, SSL_*, X509_*</text>
+    <text x="149" y="258" class="w1-ts" text-anchor="middle">reads openssl.cnf</text>
+
+    <text x="485" y="206" class="w1-t" text-anchor="middle" font-weight="700">lexcipher provider</text>
+    <text x="485" y="230" class="w1-ts" text-anchor="middle">checks policy.bin</text>
+    <text x="485" y="252" class="w1-ts" text-anchor="middle">allow · audit · deny</text>
+
+    <text x="820" y="206" class="w1-t" text-anchor="middle" font-weight="700">fips.so  or  default</text>
+    <text x="820" y="230" class="w1-ts" text-anchor="middle">does the real cryptography</text>
+    <text x="820" y="252" class="w1-ts" text-anchor="middle">FIPS 140-3 boundary intact</text>
+
+    <text x="290" y="214" class="w1-lbl">call</text>
+    <text x="620" y="214" class="w1-lbl">uses</text>
+
+    <text x="376" y="346" class="w1-ts" style="fill:#B91C1C" font-weight="700">patch / fork OpenSSL</text>
+    <text x="376" y="368" class="w1-ts">loses the FIPS certificate,</text>
+    <text x="376" y="386" class="w1-ts">rebase every CVE fix</text>
+    <text x="686" y="346" class="w1-ts" style="fill:#B91C1C" font-weight="700">LD_PRELOAD on EVP_*</text>
+    <text x="686" y="368" class="w1-ts">misses internal calls, breaks</text>
+    <text x="686" y="386" class="w1-ts">setuid and static binaries</text>
+    <text x="24" y="346" class="w1-lbl">REJECTED</text>
+    <text x="24" y="366" class="w1-lbl">ALTERNATIVES →</text>
+  </svg>
+  <figcaption>lexcipher adds a decision between libcrypto and the backend. It ships no OpenSSL code, so distribution security updates and the FIPS boundary stay exactly as they are.</figcaption>
+</figure>
