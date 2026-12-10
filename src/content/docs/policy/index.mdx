@@ -1,9 +1,54 @@
 ---
 title: Policy
-description: 'How a policy is written, compiled, signed and delivered.'
+description: 'How a policy is written, compiled, signed and delivered: the life of one policy from YAML to every process.'
 sidebar:
   order: 0
   label: Overview
 ---
 
-How a policy is written, compiled, signed and delivered.
+import { LinkCard, CardGrid, Steps } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import OnePolicy from '../../../components/diagrams/OnePolicy.astro';
+
+<DeebSays title="In short">
+A policy lives in Git as YAML. `lexcipherctl` checks it, compiles it and signs it into `policy.bin`. `lexcipherctl apply` (or your image build) puts that file at `/etc/lexcipher/policy.bin`. Every enforcer reads it there, verifies the signature, and decides. Nothing else carries rules: no environment variable, no command-line switch, no configuration file.
+</DeebSays>
+
+<OnePolicy />
+
+## The life of a policy
+
+<Steps>
+
+1. **Write** a YAML profile: the algorithms each class allows, audits and denies, and the rules for keys, curves, paddings, TLS and certificate chains. Start from one of the [examples](https://github.com/lexcipher-sec/lexcipher-openssl/tree/main/examples). → [Writing a policy](/docs/policy/writing-a-policy/)
+
+2. **Validate** it: `lexcipherctl validate policy.yaml`. Every error is reported at once, with its path in the YAML, and cross-checks refuse a policy that would break OpenSSL. Run it in CI on every pull request. → [Rules reference](/docs/policy/rules-reference/)
+
+3. **Build and sign** it: `lexcipherctl build policy.yaml --out policy.bin --sign-key key.pem`, on a host that holds the signing key, or with the key in an HSM. → [Compiling and signing](/docs/policy/compiling-and-signing/)
+
+4. **Deliver** it: `lexcipherctl apply` on a host, or bake it into a container image. Raise the epoch for every new policy, and re-sign before the old one expires. → [Delivering a policy](/docs/policy/delivery/), [Anti-rollback and expiry](/docs/policy/anti-rollback-and-expiry/)
+
+5. **Restart** what should pick it up. A process reads the policy once, when it loads the provider or starts the JVM.
+
+</Steps>
+
+## Pages in this section
+
+<CardGrid>
+  <LinkCard title="Writing a policy" description="The YAML profile key by key, the three example profiles, and how to roll out with audit first." href="/docs/policy/writing-a-policy/" />
+  <LinkCard title="Rules reference" description="Every list and rule, what it checks, and the errors and warnings lexcipherctl gives." href="/docs/policy/rules-reference/" />
+  <LinkCard title="Compiling and signing" description="Every lexcipherctl command and flag, and signing with a key in an HSM." href="/docs/policy/compiling-and-signing/" />
+  <LinkCard title="Keys and trust anchors" description="The signing key, the anchors compiled into the enforcers, and key rotation." href="/docs/policy/keys-and-trust-anchors/" />
+  <LinkCard title="Anti-rollback and expiry" description="Why a policy has both an epoch and an expiry date, and what each one stops." href="/docs/policy/anti-rollback-and-expiry/" />
+  <LinkCard title="Delivering a policy" description="lexcipherctl apply on hosts, and images, Secrets and other volumes in Kubernetes." href="/docs/policy/delivery/" />
+  <LinkCard title="The binary format" description="policy.bin byte by byte, and the order in which a loader checks it." href="/docs/policy/binary-format/" />
+</CardGrid>
+
+## Why a compiled, signed file
+
+| Instead of… | lexcipher does… | Because |
+|---|---|---|
+| reading YAML inside every process | compile once, read a fixed layout | A parser in every process is attack surface, and a YAML typo could stop `sshd`. Errors belong in CI, where they are cheap. |
+| trusting whatever file is at the path | verify an ECDSA P-384 signature against anchors compiled into the enforcer | Anyone who can write a file could otherwise write rules. |
+| trusting any validly signed file | also refuse wrongly owned or writable files, lower epochs at install, and expired policies | A signature proves who issued a policy, not that it is the current one. |
+| rules built into the enforcer | rules in a separate signed file | A rule change is a new file and a restart, not a new build of the enforcers. |

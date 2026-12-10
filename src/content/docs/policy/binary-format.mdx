@@ -1,0 +1,93 @@
+---
+title: The binary format
+description: 'policy.bin format 4 byte by byte: the header, the mode tables, the rule blocks, the signature trailer, and the order in which a loader checks them.'
+sidebar:
+  order: 7
+---
+
+import { Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import BinaryLayout from '../../../components/diagrams/policy/BinaryLayout.astro';
+
+<DeebSays title="In short">
+`policy.bin` is a fixed 1600-byte block of little-endian fields followed by a signature. There is nothing to parse: no strings to split, no pointers, no lengths inside the payload. The loader checks the framing, then the signature, and only then reads a single field. You never write this file by hand; `lexcipherctl build` does, and `lexcipherctl inspect` reads it back.
+</DeebSays>
+
+<BinaryLayout />
+
+The layout is defined in `lexcipher-format` (`crates/lexcipher-format/src/layout.rs` in lexcipher-openssl), a `no_std` crate shared by `lexcipherctl`, the OpenSSL provider, the guard and the Java engine. Every multi-byte integer is a little-endian type with alignment 1, and compile-time assertions pin the size of every structure, so the layout cannot drift.
+
+## Header: bytes 0–96
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 0 | 4 | `magic` | `LXCP` |
+| 4 | 2 | `format_version` | `4` |
+| 6 | 2 | `header_len` | `96` |
+| 8 | 4 | `payload_len` | `1600` |
+| 12 | 4 | `flags` | bit 0: `FLAG_BREAK_GLASS` |
+| 16 | 8 | `epoch` | the policy's epoch |
+| 24 | 8 | `not_before` | Unix time, signed |
+| 32 | 8 | `not_after` | Unix time, signed |
+| 40 | 1 | `backend` | `1` = fips, `2` = default |
+| 41 | 1 | `default_action` | `1` = deny, `2` = audit, `3` = allow |
+| 42 | 1 | `min_openssl` | `major << 4 \| minor` (`0x35` = 3.5, `0x40` = 4.0); `0` = any |
+| 43 | 5 | reserved | zero |
+| 48 | 32 | `profile_id` | ASCII, NUL-padded |
+| 80 | 16 | `compiler_version` | the `lexcipherctl` that built it, NUL-padded |
+
+`min_openssl` packs major and minor into one byte so that a 3.x minimum is still satisfied by OpenSSL 4.
+
+## Payload: bytes 96–1600
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 96 | 16 | `class_defaults` | one mode per algorithm class (11 used, the rest zero); `0` = use `default_action` |
+| 112 | 704 | `alg_modes` | 11 tables of 64 bytes, one per class: 2 bits per registry index (`0` = not set, `1` deny, `2` audit, `3` allow). Entry `i` is in byte `i / 4`, bits `2 × (i % 4)`. |
+| 816 | 4 × 48 | `rsa` | `keygen`, `sign`, `verify`, `asym_cipher`: `min_bits`, `max_bits`, `min_e`, padding mask, mode, digest set |
+| 1008 | 4 × 80 | `ec` | `keygen`, `sign`, `verify`, `keyexch`: curve set, mode, digest set |
+| 1328 | 48 | `pbkdf2` | `min_iterations`, `min_salt_len`, mode, digest set |
+| 1376 | 16 | `hmac` | `min_digest_bits`, `min_key_len`, mode |
+| 1392 | 16 | `audit` | `enabled`, `dedup_window_sec`, `max_events_per_min` |
+| 1408 | 80 | `tls` | group set, signature-algorithm set, `min_protocol` (`12`, `13`), mode |
+| 1488 | 48 | `x509` | chain-signature digest set, mode |
+| 1536 | 2 × 16 | `dh` | `keygen`, `keyexch`: `min_bits`, `max_bits` (`0` = no upper bound), mode |
+| 1568 | 32 | reserved | zero |
+
+- A **set** (digests, curves, TLS groups…) is 32 bytes: one bit per registry index of that class, 256 bits. Index 0 is reserved in every class and never a member.
+- A rule **mode** is `0` = off, `1` = audit, `2` = enforce.
+- **Padding mask** bits: `1` PSS, `2` PKCS#1, `4` OAEP, `8` none, `16` X9.31; `0` = any.
+- Every reserved byte must be zero. A loader refuses the file otherwise, which keeps room for later fields without ambiguity.
+
+## Trailer and signature: bytes 1600–
+
+| Offset | Size | Field | Meaning |
+|---|---|---|---|
+| 1600 | 2 | `sig_alg` | `0` = unsigned (development builds only), `1` = ECDSA P-384 with SHA-384; `2` (Ed25519) and `3` (ML-DSA-65) are reserved |
+| 1602 | 2 | `sig_len` | length of the signature, at most 4096 |
+| 1604 | 4 | reserved | |
+| 1608 | `sig_len` | signature | DER, over bytes `[0, 1600)` |
+
+The whole file is at most 8192 bytes, and its length must equal 1600 + 8 + `sig_len` exactly.
+
+## How a loader checks it
+
+1. **Framing**, reading only fixed offsets: the file is not too short or too long; magic `LXCP`; format version 4; header and payload lengths; the trailer; a known signature algorithm; the total length.
+2. **Signature**: the algorithm must be one this build accepts (release builds: ECDSA P-384 only), and the signature over bytes 0–1600 must verify against one of the compiled-in trust anchors.
+3. **Meaning**, only now: reserved bytes are zero; the `default_action`, `backend` and TLS protocol bytes are valid; the backend matches the one loaded; `not_after` is set; the current time is inside the validity window; the running OpenSSL is not older than `min_openssl`.
+
+Any failure is reported with a short reason (`bad magic (not a LEXCIPHER file)`, `signature verification failed`, `policy expired (not_after)`, `policy requires OpenSSL >= 3.5`…) and the enforcer fails closed.
+
+## Versions
+
+| Format | Change |
+|---|---|
+| 4 | Adds the `dh` rules in bytes that were reserved in format 3. |
+| 3 | Same length as 4, without `dh`. |
+| 2 | An older, 1408-byte payload. |
+
+An enforcer loads only the current format of the `lexcipher-format` it was built with, so the enforcers and `lexcipherctl` are upgraded together. `lexcipherctl apply` and `status` can still read the header of an installed format 2 or 3 file, so an upgrade keeps its epoch check, and `rollback` refuses to restore a file the running enforcers cannot load.
+
+<Aside type="note" title="Why not a general-purpose format">
+JSON, CBOR or protobuf would need a parser inside every process that loads the policy. A fixed layout of about 1.6 KB needs only bounds-checked reads at known offsets after the signature is verified, and the `zerocopy` crate proves at compile time that the structures have no padding and no alignment requirement.
+</Aside>

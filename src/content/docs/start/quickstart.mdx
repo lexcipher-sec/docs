@@ -1,0 +1,132 @@
+---
+title: Quickstart
+description: 'Build lexcipher from source, compile and sign a policy with the test key, and watch OpenSSL allow, audit and deny. No root needed.'
+sidebar:
+  order: 3
+---
+
+import { Steps, Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Fifteen minutes, no root, nothing installed system-wide. You build a development provider, sign a policy with the repository's test-only key, point one shell at it, and see an allowed call, an audited call and two denied calls. Then you break the policy on purpose and watch everything stop.
+</DeebSays>
+
+## What you need
+
+- Linux.
+- Rust 1.88 or later.
+- OpenSSL 3.5 or later, with its headers (`openssl-devel` on Enterprise Linux and Fedora, `libssl-dev` on Debian and Ubuntu). AlmaLinux, Rocky and RHEL 10 and Debian 13 ship it.
+
+<Aside type="caution" title="A development build">
+This page uses a **development** build (`--features dev`) and the repository's `TEST-ONLY` signing key. Development builds also accept unsigned policies, read the policy from `LEXCIPHER_TEST_POLICY_PATH`, and print audit events on standard error. Release builds do none of this. Never install a development build on a real host.
+</Aside>
+
+## Run it
+
+<Steps>
+
+1. **Get the code and build the provider and `lexcipherctl`.**
+
+   ```sh
+   git clone https://github.com/lexcipher-sec/lexcipher-openssl
+   cd lexcipher-openssl
+   export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex
+   cargo build -p lexcipher-provider --features dev -p lexcipherctl
+   ```
+
+   `LEXCIPHER_TRUST_ANCHORS` names the public keys the provider will trust. They are compiled in: here, the test key's anchor.
+
+2. **Check a policy.** [`examples/strict.yaml`](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/examples/strict.yaml) denies everything it does not list, requires TLS 1.2 or later and RSA keys of at least 3072 bits, and audits SHA-1.
+
+   ```sh
+   target/debug/lexcipherctl validate examples/strict.yaml
+   # examples/strict.yaml: OK (profile example-strict, epoch 1)
+   ```
+
+3. **Compile and sign it, and generate an OpenSSL configuration that loads the provider.**
+
+   ```sh
+   target/debug/lexcipherctl build examples/strict.yaml --out /tmp/policy.bin \
+       --sign-key tests/keys/TEST-ONLY-policy-signing.pem
+   target/debug/lexcipherctl gen openssl-cnf examples/strict.yaml \
+       --module $PWD/target/debug/liblexcipher_provider.so > /tmp/lexcipher.cnf
+   ```
+
+   `build` reports how many bytes it wrote and that the file is `ECDSA P-384 signed, self-verified`. Look inside with `target/debug/lexcipherctl inspect /tmp/policy.bin`: the profile, the epoch, the validity window and every rule, decoded.
+
+4. **Point this shell at them.**
+
+   ```sh
+   export OPENSSL_CONF=/tmp/lexcipher.cnf LEXCIPHER_TEST_POLICY_PATH=/tmp/policy.bin
+   ```
+
+   Only programs started from this shell are affected.
+
+5. **Ask OpenSSL for things.**
+
+   ```sh
+   echo hi | openssl dgst -sha256                                # allowed
+   echo hi | openssl dgst -sha1                                  # audited: works, and reports it
+   echo hi | openssl dgst -md5                                   # denied: not in the policy
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048  # denied: strict requires 3072
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072  # allowed
+   ```
+
+   The audited and denied calls print the event the provider would send to `lexcipher-auditd`, for example:
+
+   ```text
+   lexcipher-audit: {"v":1,…,"profile":"example-strict","epoch":1,"op":"digest","alg":"SHA1","decision":"audit_use","rule":"table",…}
+   lexcipher-audit: {"v":1,…,"op":"keygen","alg":"RSA","decision":"enforce_deny","rule":"rsa.keygen","violation":"KeyTooSmall","observed":2048,"required":3072,…}
+   ```
+
+   MD5 produces no event: a denied algorithm is never offered, so OpenSSL fails to fetch it, exactly as if it did not exist.
+
+</Steps>
+
+## Break it on purpose
+
+The point of a signed policy is that a damaged one stops everything, rather than nothing.
+
+```sh
+cp /tmp/policy.bin /tmp/policy.good
+printf 'X' | dd of=/tmp/policy.bin bs=1 seek=200 conv=notrunc 2>/dev/null   # change one signed byte
+echo hi | openssl dgst -sha256                                                # now fails too
+target/debug/lexcipherctl verify /tmp/policy.bin --key tests/keys/TEST-ONLY-policy-signing.pem
+cp /tmp/policy.good /tmp/policy.bin                                           # and back
+```
+
+The provider refuses to initialise, and the generated configuration always activates a guard provider, so OpenSSL does not fall back to `default`: there is no SHA-256, no RSA, no random number generator. That is [fail closed](/docs/start/glossary/#fail-closed).
+
+## Write your own change
+
+<Steps>
+
+1. Copy the example: `cp examples/strict.yaml /tmp/mine.yaml`.
+2. Make a change, and raise `epoch` to `2`. For example, move `SHA1` from `audit` to `deny` under `crypto.algorithms.digests`.
+3. Run `target/debug/lexcipherctl validate /tmp/mine.yaml`. This change is valid, so it compiles, but `lexcipherctl` warns that tools which use SHA-1 as an identifier rather than for security stop working, and suggests `audit`. Warnings never block a build; errors do.
+4. Make a mistake, such as `SHA-257` or a misspelt key, and validate again: every error is listed, with its path in the YAML.
+5. Build, sign and try again as in steps 3 to 5 above.
+
+</Steps>
+
+## The same policy in Java
+
+The Java agent reads the same `policy.bin`. On a host with the `lexcipher-openssl` and `lexcipher-java` packages and an installed policy:
+
+```sh
+java -javaagent:/usr/share/lexcipher/lexcipher-agent.jar -jar app.jar
+lexcipher-java status                                  # the policy and the JVM settings derived from it
+lexcipher-java check Cipher DESede/CBC/PKCS5Padding    # deny: DESede/CBC/PKCS5Padding denied by policy (table)
+lexcipher-java check rsa 2048 SIGNING
+```
+
+<Aside type="note" title="Release packages and your own key">
+Release packages accept only policies signed by the lexcipher-sec release key, and they read the policy only from `/etc/lexcipher/`. To enforce policies you sign yourself, build both enforcers from source with your own anchor: see [Keys and trust anchors](/docs/policy/keys-and-trust-anchors/).
+</Aside>
+
+## Next
+
+- [Writing a policy](/docs/policy/writing-a-policy/): the YAML, key by key.
+- [Delivering a policy](/docs/policy/delivery/): `lexcipherctl apply` on hosts, and containers.
+- [lexcipher-openssl](/docs/openssl/) and [lexcipher-java](/docs/java/): installing and running each enforcer.

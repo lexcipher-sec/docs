@@ -1,0 +1,63 @@
+---
+/** Anti-rollback: epochs only go up at install time; expiry limits how long an old file can be replayed. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 440" xml:space="preserve" role="img" aria-label="A timeline with three policies, epochs 5, 6 and 7, each valid between its not_before and not_after. Applying epoch 6 over 5 and then 7 over 6 succeeds. Applying epoch 6 again after 7 is refused, because epochs only go up. lexcipherctl rollback is the one way back, to the previous files. Copying the old epoch 5 file in place after its not_after fails: the enforcers refuse an expired policy, so the process gets no cryptography.">
+    <defs>
+      <filter id="et-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="17"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="et-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .et-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .et-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .et-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .et-bar { stroke: #151515; stroke-width: 2.2; }
+      .et-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+      .et-tick { fill: none; stroke: #94A3B8; stroke-width: 1.5; stroke-dasharray: 4 4; }
+    </style>
+
+    <text x="24" y="34" class="et-lbl">VALIDITY WINDOWS (not_before → not_after), SIGNED INTO EACH FILE</text>
+
+    <g filter="url(#et-rough)">
+      <rect class="et-bar" x="100" y="60" width="330" height="34" rx="8" fill="#FFEDD5"></rect>
+      <rect class="et-bar" x="330" y="112" width="350" height="34" rx="8" fill="#FFEDD5"></rect>
+      <rect class="et-bar" x="600" y="164" width="420" height="34" rx="8" fill="#FFEDD5"></rect>
+      <path class="et-ln" d="M60 250 L1070 250" marker-end="url(#et-ah)"></path>
+      <circle cx="340" cy="250" r="8" fill="#047857" stroke="#151515" stroke-width="1.8"></circle>
+      <circle cx="620" cy="250" r="8" fill="#047857" stroke="#151515" stroke-width="1.8"></circle>
+      <circle cx="760" cy="250" r="8" fill="#B91C1C" stroke="#151515" stroke-width="1.8"></circle>
+      <circle cx="970" cy="250" r="8" fill="#B91C1C" stroke="#151515" stroke-width="1.8"></circle>
+    </g>
+    <text x="114" y="82" class="et-t" font-weight="700">epoch 5</text>
+    <text x="416" y="82" class="et-lbl" text-anchor="end">not_after</text>
+    <text x="344" y="134" class="et-t" font-weight="700">epoch 6</text>
+    <text x="666" y="134" class="et-lbl" text-anchor="end">not_after</text>
+    <text x="614" y="186" class="et-t" font-weight="700">epoch 7</text>
+    <text x="1006" y="186" class="et-lbl" text-anchor="end">not_after</text>
+    <text x="1060" y="276" class="et-lbl" text-anchor="end">time</text>
+
+    <path class="et-tick" d="M340 258 L340 300"></path>
+    <path class="et-tick" d="M620 258 L620 360"></path>
+    <path class="et-tick" d="M760 258 L760 300"></path>
+    <path class="et-tick" d="M970 258 L970 360"></path>
+
+    <text x="340" y="318" class="et-t" style="fill:#047857" font-weight="700">apply epoch 6 ✓</text>
+    <text x="340" y="336" class="et-lbl">6 &gt; 5: installed,</text>
+    <text x="340" y="352" class="et-lbl">5 kept as .prev</text>
+    <text x="620" y="378" class="et-t" style="fill:#047857" font-weight="700">apply epoch 7 ✓</text>
+    <text x="620" y="396" class="et-lbl">7 &gt; 6</text>
+    <text x="760" y="318" class="et-t" style="fill:#B91C1C" font-weight="700">apply epoch 6 ✗</text>
+    <text x="760" y="336" class="et-lbl">refused: epochs only go up</text>
+    <text x="760" y="352" class="et-lbl">(rollback is the way back)</text>
+    <text x="1076" y="378" text-anchor="end" class="et-t" style="fill:#B91C1C" font-weight="700">old epoch 5 copied in ✗</text>
+    <text x="1076" y="396" text-anchor="end" class="et-lbl">expired: refused at load,</text>
+    <text x="1076" y="412" text-anchor="end" class="et-lbl">fail closed</text>
+
+    <text x="24" y="318" class="et-ts">the installer</text>
+    <text x="24" y="336" class="et-ts">checks epochs;</text>
+    <text x="24" y="378" class="et-ts">every loader</text>
+    <text x="24" y="396" class="et-ts">checks validity</text>
+  </svg>
+  <figcaption><code>lexcipherctl apply</code> refuses an epoch that is not higher than the installed one. A process reads only the file, so it cannot know the epoch it saw last time: the validity window is what stops an old, looser policy from being replayed for ever.</figcaption>
+</figure>

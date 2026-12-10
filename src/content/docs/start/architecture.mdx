@@ -1,0 +1,88 @@
+---
+title: Architecture
+description: 'The three stages of lexcipher (write and sign, deliver, enforce) and what each component does.'
+sidebar:
+  order: 2
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import SystemOverview from '../../../components/diagrams/start/SystemOverview.astro';
+
+<DeebSays title="In short">
+All the hard work happens before an application starts: the policy is checked when it is written, signed once, and installed only after a smoke test. At run time an enforcer does one cheap thing: read a fixed-layout file whose signature it has verified, and look up the answer.
+</DeebSays>
+
+<SystemOverview />
+
+## ① Write and sign: build time
+
+A policy is a YAML file kept in Git and reviewed like code. `lexcipherctl` is the **only** program that reads YAML:
+
+- `lexcipherctl validate` parses it with a strict schema: an unknown key or an unknown algorithm name is an error, so a typo can never silently drop a rule.
+- It runs **cross-checks** that refuse a policy which would break OpenSSL itself or contradict its own TLS settings: every DRBG denied, a TLS 1.3 suite whose cipher or `TLS13-KDF` is denied, a hybrid group whose components are denied.
+- `lexcipherctl build --sign-key` compiles the YAML into `policy.bin`, a fixed 1600-byte payload, and signs it with an ECDSA P-384 key. It verifies its own signature before writing the file.
+
+`lexcipherctl` links no crypto library. It signs through the `openssl` command line, which can also reach a key held in an HSM.
+
+See [Policy](/docs/policy/) for the YAML, and [Compiling and signing](/docs/policy/compiling-and-signing/) for every command.
+
+## ② Deliver: deploy time
+
+`policy.bin` must end up at `/etc/lexcipher/policy.bin`, as a regular file, owned by root and not writable by its group or by others. The enforcers check all of this before they look at the signature.
+
+- **On a host**, `lexcipherctl apply` installs it in five steps: it checks that the file belongs to the YAML profile, that its epoch is higher than the installed one, stages it and smoke-tests it with `openssl`, installs the files atomically (keeping the previous ones as `.prev`), and checks again with the system configuration. On Enterprise Linux it also writes an `openssl.d` drop-in and a crypto-policies module.
+- **In containers**, the file is baked into the image, or mounted from a Kubernetes `Secret` or `ConfigMap` with `subPath`.
+
+See [Delivering a policy](/docs/policy/delivery/).
+
+## ③ Enforce: inside every process
+
+| | OpenSSL | Java |
+|---|---|---|
+| Enforcer | `lexcipher` provider (`liblexcipher_provider.so`), activated by the generated OpenSSL configuration | `lexcipher-agent.jar` (`-javaagent`) with the native engine `liblexcipher_jni.so` |
+| Where it decides | Algorithm tables at fetch time; key sizes, curves, paddings and digests at `init` and key generation; TLS groups and signature algorithms offered to libssl | Where the JCA and Bouncy Castle choose and key an algorithm (`getInstance`, `init`, key generation) |
+| Who does the crypto | The real provider, `default` or `fips`, loaded in a private inner library context | The JDK providers and Bouncy Castle, unchanged |
+| Legacy paths | `lexcipher-guard` (optional, preloaded): deprecated low-level APIs, provider loading, `OPENSSL_CONF` and engine bypasses | The agent's hooks cover JCA and Bouncy Castle entry points |
+| When it reads the policy | When the provider is initialised | Once, when the JVM starts |
+
+Both enforcers use `lexcipher-format` for the format, the algorithm registry and the rule evaluation. That is why one policy gives the same answer for the same algorithm in OpenSSL and in Java.
+
+A process reads the policy once. A new policy takes effect in a process when it starts again: restart services after `lexcipherctl apply`, and roll out Pods after changing the image or the `Secret`.
+
+### Audit events
+
+When a call is audited or denied and the policy has `audit: { enabled: true }`, the enforcer sends one small JSON datagram to `/run/lexcipher/audit.sock` without waiting. Identical events are suppressed for `dedup_window_sec` (300 s by default), and each process sends at most `max_events_per_min` (600 by default). `lexcipher-auditd` receives it, adds the sender's process and user IDs as verified by the kernel, and writes:
+
+- one JSON line per event on standard output (the journal, under systemd);
+- optionally, an append-only log in which every line carries the SHA-384 hash of the previous one, so `lexcipher-auditd verify` can detect a changed or deleted line;
+- optionally, a Prometheus text file for node_exporter.
+
+The daemon never answers the process. A slow or stopped collector means lost events, never slower cryptography.
+
+### Fail closed
+
+```text
+policy missing / unreadable / not root-owned / writable by group or others
+policy too short / too long / bad magic / unsupported format
+signature does not match a compiled-in anchor
+not yet valid / expired / backend mismatch / OpenSSL older than min_openssl
+        │
+        ▼
+OpenSSL: the lexcipher provider refuses to initialise. The generated configuration
+         always activates a guard provider, so OpenSSL does not fall back to `default`:
+         no digest, cipher, key type or RNG is available, and every crypto call fails.
+Java:    application cryptography is refused.
+```
+
+## Design decisions behind this
+
+| Decision | Why |
+|---|---|
+| A compiled, signed policy; no parser in the enforcers | A YAML parser inside every process enlarges its attack surface, and a typo could stop `sshd` from starting. Errors are found in CI, where they are cheap. |
+| A fixed little-endian layout | No pointers, no strings to parse: bounds-checked reads at fixed offsets, after the signature is verified. |
+| A wrapper provider in front of stock OpenSSL | OpenSSL and its FIPS module are never forked or patched. The real provider does the cryptography. |
+| ECDSA P-384 signatures, verified by the backend | Accepted by both the FIPS and the default provider, so the policy is verified by the same module that does the cryptography. |
+| Epoch plus expiry for anti-rollback | A process cannot remember the last epoch it saw; the installer refuses lower epochs, and expiry bounds how long an old policy can be replayed. |
+| Fail closed | Without a policy, a process that keeps running with no rules is worse than one that stops: the failure must be visible. |
+
+Each of these has a decision record in [Decisions](/docs/decisions/).

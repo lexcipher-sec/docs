@@ -1,0 +1,73 @@
+---
+/** How the mode of one algorithm is found: explicit entry → class default → default_action → deny. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 420" xml:space="preserve" role="img" aria-label="For one algorithm the enforcer looks at three places in order and takes the first that is set: the algorithm's own entry in its class table (from an exact name or a pattern, an exact name always wins), the class default, then the profile's default_action. If none is set, the answer is deny. An algorithm that is not in the registry, for example one added by a newer OpenSSL, has no entry and goes straight to the defaults. Three examples under a deny-by-default profile: SHA2-256 is allowed by its entry, MD5 has no entry and is denied by default_action, and SHA1 is audited by its entry.">
+    <defs>
+      <filter id="mr-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="11"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="mr-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .mr-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .mr-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .mr-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .mr-box { fill: #DBEAFE; stroke: #151515; stroke-width: 2.4; }
+      .mr-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+      .mr-dash { fill: none; stroke: #64748B; stroke-width: 1.8; stroke-dasharray: 6 5; }
+    </style>
+
+    <text x="24" y="30" class="mr-lbl">FIRST ONE THAT IS SET WINS</text>
+
+    <g filter="url(#mr-rough)">
+      <rect class="mr-box" x="24" y="56" width="200" height="60" rx="10" style="fill:#FFFFFF"></rect>
+      <rect class="mr-box" x="24" y="150" width="300" height="64" rx="10"></rect>
+      <rect class="mr-box" x="104" y="244" width="300" height="64" rx="10"></rect>
+      <rect class="mr-box" x="184" y="338" width="300" height="64" rx="10"></rect>
+      <rect x="560" y="350" width="120" height="44" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <path class="mr-ln" d="M124 116 L124 146" marker-end="url(#mr-ah)"></path>
+      <path class="mr-ln" d="M174 214 L174 240" marker-end="url(#mr-ah)"></path>
+      <path class="mr-ln" d="M254 308 L254 334" marker-end="url(#mr-ah)"></path>
+      <path class="mr-ln" d="M484 372 L556 372" marker-end="url(#mr-ah)"></path>
+      <path class="mr-dash" d="M224 86 C300 86 344 100 344 130 L344 238" marker-end="url(#mr-ah)"></path>
+    </g>
+    <text x="124" y="82" class="mr-t" text-anchor="middle" font-weight="700">one algorithm</text>
+    <text x="124" y="102" class="mr-ts" text-anchor="middle">class + name</text>
+    <text x="174" y="178" class="mr-t" text-anchor="middle" font-weight="700">1. its own entry</text>
+    <text x="174" y="200" class="mr-ts" text-anchor="middle">allow / audit / deny lists</text>
+    <text x="254" y="272" class="mr-t" text-anchor="middle" font-weight="700">2. class default</text>
+    <text x="254" y="294" class="mr-ts" text-anchor="middle">e.g. digests.default</text>
+    <text x="334" y="366" class="mr-t" text-anchor="middle" font-weight="700">3. default_action</text>
+    <text x="334" y="388" class="mr-ts" text-anchor="middle">the profile's fallback</text>
+    <text x="620" y="378" class="mr-t" text-anchor="middle" style="fill:#B91C1C" font-weight="700">deny</text>
+    <text x="500" y="364" class="mr-lbl">none</text>
+    <text x="360" y="118" class="mr-lbl">not in the registry</text>
+    <text x="360" y="134" class="mr-lbl">(e.g. added by a newer</text>
+    <text x="360" y="150" class="mr-lbl">OpenSSL): no entry,</text>
+    <text x="360" y="166" class="mr-lbl">straight to the defaults</text>
+
+    <!-- examples -->
+    <text x="620" y="30" class="mr-lbl">EXAMPLES · default_action: deny</text>
+    <g filter="url(#mr-rough)">
+      <rect class="mr-box" x="620" y="56" width="456" height="250" rx="10" style="fill:#FFFFFF"></rect>
+    </g>
+    <text x="640" y="84" class="mr-ts">digests:</text>
+    <text x="640" y="102" class="mr-ts">  allow: [SHA2-256, 'SHA3-*']</text>
+    <text x="640" y="120" class="mr-ts">  audit: [SHA1]</text>
+    <path d="M640 138 L1056 138" stroke="#CBD5E1" stroke-width="1.5"></path>
+    <text x="640" y="164" class="mr-t">SHA2-256</text>
+    <text x="760" y="164" class="mr-ts">entry (exact)</text>
+    <text x="1056" y="164" class="mr-t" text-anchor="end" style="fill:#047857" font-weight="700">allow</text>
+    <text x="640" y="196" class="mr-t">SHA3-384</text>
+    <text x="760" y="196" class="mr-ts">entry (pattern)</text>
+    <text x="1056" y="196" class="mr-t" text-anchor="end" style="fill:#047857" font-weight="700">allow</text>
+    <text x="640" y="228" class="mr-t">SHA1</text>
+    <text x="760" y="228" class="mr-ts">entry (exact)</text>
+    <text x="1056" y="228" class="mr-t" text-anchor="end" style="fill:#B45309" font-weight="700">audit</text>
+    <text x="640" y="260" class="mr-t">MD5</text>
+    <text x="760" y="260" class="mr-ts">no entry → default_action</text>
+    <text x="1056" y="260" class="mr-t" text-anchor="end" style="fill:#B91C1C" font-weight="700">deny</text>
+    <text x="640" y="290" class="mr-lbl">a future digest: not in the registry → deny</text>
+  </svg>
+  <figcaption>The compiler writes one entry per listed algorithm; patterns are expanded at build time. At run time the enforcer only reads the table, so a deny-by-default profile also refuses algorithms that nobody has reviewed yet.</figcaption>
+</figure>

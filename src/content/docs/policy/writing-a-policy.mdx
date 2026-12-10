@@ -1,0 +1,243 @@
+---
+title: Writing a policy
+description: 'The YAML profile key by key, the three example profiles, and rolling out with audit first.'
+sidebar:
+  order: 1
+---
+
+import { Tabs, TabItem, Aside, Steps } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import ModeResolution from '../../../components/diagrams/policy/ModeResolution.astro';
+
+<DeebSays title="In short">
+Start from an example, set `default_action: deny`, list what you allow, and put everything you are unsure about under `audit`. Validate on every change. The schema is strict: a misspelt key or algorithm is an error, never a rule that silently does nothing.
+</DeebSays>
+
+## The shape of a profile
+
+```yaml
+schema_version: 1                 # always 1 for now
+profile_id: example-strict        # 1–31 ASCII characters
+epoch: 1                          # raise it for every new version
+validity: { days: 90 }            # or not_after: "2027-03-01T00:00:00Z"
+backend: default                  # default | fips
+min_openssl: "3.5"                # optional: oldest OpenSSL that may load it
+default_action: deny              # allow | audit | deny, for everything not listed
+standard_ref: "…"                 # optional free text: the standard this implements
+
+tls: { … }                        # optional: protocol, suites, groups, signature algorithms
+x509: { … }                       # optional: certificate-chain signature digests
+crypto:
+  algorithms: { … }               # allow / audit / deny lists per algorithm class
+  rsa: { … }                      # optional parameter rules
+  ec: { … }
+  dh: { … }
+  pbkdf2: { … }
+  hmac: { … }
+audit: { enabled: true }          # optional: send events to lexcipher-auditd
+```
+
+### Top-level keys
+
+| Key | Required | Meaning |
+|---|---|---|
+| `schema_version` | yes | Must be `1`. |
+| `profile_id` | yes | A name for the policy, 1 to 31 ASCII characters. It appears in `inspect`, `status` and every audit event. |
+| `epoch` | yes | The policy's version, a whole number. `lexcipherctl apply` refuses an epoch that is not higher than the installed one. See [Anti-rollback and expiry](/docs/policy/anti-rollback-and-expiry/). |
+| `validity` | yes | When the policy is valid: `not_before` (optional, RFC 3339 UTC; default: build time) and exactly one of `not_after` (RFC 3339 UTC) or `days`. |
+| `backend` | yes | `default` or `fips`: the OpenSSL provider that does the cryptography. The lexcipher provider refuses the policy if it loaded a different one. |
+| `min_openssl` | no | `"3.N"` or `"4.N"`. Enforcers on an older OpenSSL refuse the policy. A 3.x minimum is satisfied by 4.x. |
+| `default_action` | yes | `allow`, `audit` or `deny` for every algorithm not listed and not covered by a class default, including algorithms a future OpenSSL adds. |
+| `standard_ref` | no | Free text naming the standard and version the profile implements. Kept for reporting; not compiled into `policy.bin`. |
+| `tls` | no | TLS settings. See [TLS](/docs/policy/rules-reference/#tls). |
+| `x509` | no | Certificate-chain rules. See [X.509](/docs/policy/rules-reference/#x509-chain-signatures). |
+| `crypto` | yes | Algorithm lists and parameter rules. `crypto: {}` is valid. |
+| `audit` | no | `enabled` (required in the block), `dedup_window_sec` (default 300), `max_events_per_min` (default 600). |
+
+Every rule may also carry `control: "…"`, the ID of the control in your standard that it implements. Like `standard_ref`, it is checked and kept for reporting, not compiled.
+
+## Algorithm lists
+
+```yaml
+crypto:
+  algorithms:
+    digests:
+      allow: [SHA2-256, SHA2-384, SHA2-512, 'SHA3-*']
+      audit: [SHA1]
+    ciphers:
+      default: deny                      # optional: overrides default_action for this class
+      allow: ['AES-*-GCM', ChaCha20-Poly1305]
+```
+
+- Names are registry names or any of their aliases and OIDs, case-insensitive: `SHA256`, `SHA-256` and `SHA2-256` are the same digest. `lexcipherctl registry list digest` prints every known name.
+- `*` and `?` make a **pattern**, matched against every alias. Quote patterns in YAML.
+- An **exact name beats a pattern**: `deny: ['CAMELLIA-*']` with `allow: [CAMELLIA-256-CBC]` allows that one cipher.
+- The same name in two lists is an error. Two patterns that give the same algorithm different modes are an error too: list it explicitly.
+- A name or pattern that matches nothing is an error. A typo cannot weaken a policy.
+
+How one algorithm's answer is found:
+
+<ModeResolution />
+
+## Parameter rules
+
+Lists decide *which* algorithms; rules decide *how* they may be used. A rule has a `mode`:
+
+| `mode` | On a violation |
+|---|---|
+| `enforce` | the operation fails, and an event is sent |
+| `audit` | the operation proceeds, and an event is sent |
+| `off` | nothing; the rule is ignored |
+
+```yaml
+crypto:
+  rsa:
+    keygen: { min_bits: 3072, max_bits: 16384, min_e: 65537, mode: enforce }
+    sign:   { min_bits: 3072, paddings: [pss, pkcs1], digests: [SHA2-256, SHA2-384, SHA2-512], mode: enforce }
+    verify: { min_bits: 2048, max_bits: 16384, paddings: [pss, pkcs1], mode: audit }   # peers' keys
+  ec:
+    keygen: { curves: [P-256, P-384, P-521], mode: enforce }
+  pbkdf2: { min_iterations: 10000, min_salt_len: 16, digests: [SHA2-256, SHA2-512], mode: enforce }
+```
+
+Separate rules per operation matter: you may require RSA-3072 for every key you generate while still verifying a partner's RSA-2048 signature. Every rule and field is in the [rules reference](/docs/policy/rules-reference/).
+
+## The example profiles
+
+The lexcipher-openssl repository has three starting points in [`examples/`](https://github.com/lexcipher-sec/lexcipher-openssl/tree/main/examples). They are examples, not compliance claims: map each rule to the standard you follow.
+
+<Tabs>
+<TabItem label="strict">
+
+Deny by default, TLS 1.2 or later, RSA keys of at least 3072 bits, post-quantum-ready TLS groups, SHA-1 kept for verification only and audited.
+
+```yaml
+schema_version: 1
+profile_id: example-strict
+epoch: 1
+validity: { days: 90 }
+backend: default            # use `fips` where a FIPS 140-3 module is required
+min_openssl: "3.5"          # ML-KEM / ML-DSA / hybrid TLS groups
+default_action: deny        # anything not listed below — including algorithms a future
+                            # OpenSSL adds — is refused
+tls:
+  mode: enforce
+  min_protocol: TLSv1.2
+  tls13_ciphersuites: [TLS_AES_256_GCM_SHA384, TLS_AES_128_GCM_SHA256]
+  tls12_ciphers:
+    [ECDHE-ECDSA-AES256-GCM-SHA384, ECDHE-RSA-AES256-GCM-SHA384,
+     ECDHE-ECDSA-AES128-GCM-SHA256, ECDHE-RSA-AES128-GCM-SHA256]
+  groups: [X25519MLKEM768, SecP384r1MLKEM1024, x25519, secp384r1, secp256r1,
+           brainpoolP384r1tls13, brainpoolP256r1tls13]
+  signature_algorithms:
+    [ecdsa_secp384r1_sha384, ecdsa_secp256r1_sha256, ed25519,
+     rsa_pss_rsae_sha384, rsa_pss_rsae_sha256, rsa_pss_rsae_sha512,
+     rsa_pkcs1_sha256, rsa_pkcs1_sha384, mldsa65, mldsa87]
+crypto:
+  algorithms:
+    digests:
+      allow: [SHA2-256, SHA2-384, SHA2-512, SHA2-512/256, 'SHA3-*', 'SHAKE-*', 'KECCAK-KMAC-*']
+      audit: [SHA1, SHA2-224]
+    ciphers:
+      allow: ['AES-*-GCM', 'AES-*-CCM', 'AES-*-CTR', 'AES-*-CBC', 'AES-*-WRAP*', 'AES-*-XTS',
+              'AES-*-GCM-SIV', 'AES-*-SIV', ChaCha20-Poly1305]
+    signatures:
+      allow: [RSA, 'RSA-SHA2-*', 'RSA-SHA3-*', ECDSA, 'ECDSA-SHA2-*', 'ECDSA-SHA3-*',
+              ED25519, 'ML-DSA-*', HMAC, CMAC]
+      deny:  [RSA-SHA2-224, ECDSA-SHA2-224]
+      audit: [RSA-SHA1, ECDSA-SHA1]
+    # … macs, kdfs, rand, keymgmt, key_exchange, asym_ciphers, kem, skeymgmt
+  rsa:
+    keygen: { min_bits: 3072, max_bits: 16384, min_e: 65537, mode: enforce }
+    sign:   { min_bits: 3072, paddings: [pss, pkcs1], digests: [SHA2-256, SHA2-384, SHA2-512, 'SHA3-*'],
+              mode: enforce }
+    verify: { min_bits: 2048, max_bits: 16384, paddings: [pss, pkcs1], mode: audit }
+    asym_cipher: { min_bits: 3072, paddings: [oaep], mode: enforce }
+  ec:
+    keygen:  { curves: [P-256, P-384, P-521, brainpoolP256r1, brainpoolP384r1], mode: enforce }
+    # … sign, verify, keyexch
+  pbkdf2: { min_iterations: 10000, min_salt_len: 16, digests: [SHA2-256, SHA2-384, SHA2-512],
+            mode: enforce }
+  hmac:   { min_digest_bits: 256, min_key_len: 16, mode: audit }
+audit:
+  enabled: true
+```
+
+[Full file](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/examples/strict.yaml)
+
+</TabItem>
+<TabItem label="transitional">
+
+Deny by default, but legacy interoperability stays usable and logged: RSA-2048 signatures, 3DES, RSA PKCS#1 v1.5 decryption and finite-field DH run in `audit` mode, while new keys must be RSA-3072 or larger.
+
+```yaml
+profile_id: example-transitional
+default_action: deny
+tls:
+  groups: [X25519MLKEM768, SecP256r1MLKEM768, x25519, secp256r1, secp384r1, ffdhe3072]
+crypto:
+  algorithms:
+    ciphers:
+      allow: ['AES-*-GCM', 'AES-*-CCM', 'AES-*-CTR', 'AES-*-CBC', 'AES-*-WRAP*', 'AES-*-XTS',
+              ChaCha20-Poly1305]
+      audit: [DES-EDE3-CBC]            # legacy interop: logged, plan retirement
+  rsa:
+    keygen: { min_bits: 3072, max_bits: 16384, min_e: 65537, mode: enforce }
+    sign:   { min_bits: 2048, paddings: [pss, pkcs1], mode: enforce }
+    asym_cipher: { min_bits: 2048, paddings: [oaep, pkcs1], mode: audit }
+  dh:                       # finite-field DH outside TLS too (TLS is bounded by ffdhe3072 above)
+    keygen:  { min_bits: 3072, max_bits: 8192, mode: enforce }
+    keyexch: { min_bits: 3072, max_bits: 8192, mode: enforce }
+  pbkdf2: { min_iterations: 10000, min_salt_len: 16, digests: [SHA2-256, SHA2-512], mode: audit }
+```
+
+[Full file](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/examples/transitional.yaml)
+
+</TabItem>
+<TabItem label="dev">
+
+Allow by default with a deny list. The test suite uses it, and it shows the schema's features: per-class lists, patterns, an exact name that beats a pattern, and parameter rules.
+
+```yaml
+profile_id: example-dev
+default_action: allow       # dev: permissive; real policies use deny
+crypto:
+  algorithms:
+    digests:
+      deny: [MD5, MD4, MD5-SHA1, MD2, MDC2]
+    ciphers:
+      deny: [RC4, 'RC4-*', 'DES-*', 'DESX-*', DES3-WRAP, 'BF-*', 'CAST5-*', 'IDEA-*',
+             'RC2-*', 'RC5-*', 'SEED-*', 'ARIA-*', 'CAMELLIA-*']
+      allow: [CAMELLIA-256-CBC]      # exact name beats the CAMELLIA-* pattern
+    rand:
+      deny: [TEST-RAND]
+  rsa:
+    keygen: { min_bits: 3072, max_bits: 16384, min_e: 65537, mode: enforce }
+    sign:   { min_bits: 3072, paddings: [pss], mode: enforce }
+    verify: { min_bits: 2048, max_bits: 16384, paddings: [pss, pkcs1], mode: audit }
+```
+
+[Full file](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/examples/dev.yaml)
+
+</TabItem>
+</Tabs>
+
+## Rolling out: audit first
+
+<Steps>
+
+1. **Write the policy you want**, with `default_action: deny`.
+
+2. **Ship it in audit.** Set `default_action: audit`, move every `deny` list entry to `audit`, and set every rule to `mode: audit`. Nothing is blocked, and every call the final policy would refuse becomes an audit event.
+
+3. **Read the events** in `lexcipher-auditd`'s output for long enough to see the rare paths too: monthly jobs, certificate renewals, partner connections.
+
+4. **Fix or accept.** Change the application, or keep the exception in the policy, under `audit`, with a date to retire it.
+
+5. **Tighten one class at a time**, raising the epoch each time: `default_action: deny`, then the lists, then the rules.
+
+</Steps>
+
+<Aside type="tip" title="Warnings worth reading">
+`lexcipherctl` warns about choices that are valid but known to break common software: denying `AES-256-CBC` breaks TLS session tickets in OpenSSL servers, and denying `SHA1` or `SHA2-224` breaks tools that use them as identifiers (package managers, `git`, `pip`). A warning never stops a build.
+</Aside>

@@ -1,0 +1,175 @@
+---
+title: Delivering a policy
+description: 'Installing policy.bin with lexcipherctl apply on hosts, and getting it into containers and Kubernetes Pods so that it passes the loader checks.'
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem, FileTree } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+import ApplySteps from '../../../components/diagrams/policy/ApplySteps.astro';
+
+<DeebSays title="In short">
+Wherever it runs, the enforcer wants one file: `/etc/lexcipher/policy.bin`, a regular file (not a symlink), owned by root, not writable by group or others. On a host, `lexcipherctl apply` puts it there safely. In a container, bake it into the image or mount a `Secret` with `subPath`. Then restart: a process reads the policy once.
+</DeebSays>
+
+## What every loader checks
+
+Before it reads a byte of content, the loader (the same code in the OpenSSL provider and the Java engine) opens the file and refuses it unless:
+
+| Check | Requirement | Why |
+|---|---|---|
+| `open(…, O_NOFOLLOW)` | the path itself is not a symlink | a symlink can point anywhere, and can be swapped |
+| `S_ISREG` | a regular file | not a FIFO, socket or device |
+| `st_uid == 0` | owned by root | only root, or the platform (image build, kubelet), can change which policy a process loads |
+| `st_mode & 0o022 == 0` | not writable by its group or by others | a compromised non-root process cannot put back an older, validly signed policy |
+| size | at most 8192 bytes | bounded read, no `mmap` |
+
+The path is fixed at `/etc/lexcipher/policy.bin` in release builds. A different file can be chosen only below `/etc/lexcipher/`: with `policy = …` in the provider's OpenSSL section (which `apply` uses for staging), or `-Dlexcipher.policy=/etc/lexcipher/<file>` for Java. A non-root process can read a root-owned `0644` or `0444` file: the check is on the file's owner, not the process's.
+
+## On a host: lexcipherctl apply
+
+```sh
+sudo lexcipherctl apply policy.yaml --policy policy.bin
+```
+
+<ApplySteps />
+
+1. **Same profile.** The signed file must match the YAML: same `profile_id`, epoch and backend. Otherwise: rebuild the policy.
+2. **Epoch goes up.** It must be higher than the installed one. See [Anti-rollback and expiry](/docs/policy/anti-rollback-and-expiry/).
+3. **Stage and smoke-test.** The policy and a generated `openssl.cnf` that points at it are written to `/etc/lexcipher/staging`, and `openssl` subprocesses must get SHA-256 (`openssl dgst -sha256 -propquery provider=lexcipher`) and random bytes (`openssl rand -hex 8`) from lexcipher under that configuration. If not, nothing is installed.
+4. **Install.** Each managed file is copied to `<file>.prev`, the new one is written to a temporary name, synced and renamed. On Enterprise Linux, `apply` also writes the `openssl.d` drop-in and the `LEXCIPHER` crypto-policies module and runs `update-crypto-policies --set <base>:LEXCIPHER`.
+5. **Post-check.** The smoke test runs again with the system configuration, and raw pkcs11-provider must not be active (it would bypass the policy). If anything fails, every file and backup is restored.
+
+### What it writes
+
+<FileTree>
+- etc/
+  - lexcipher/
+    - policy.bin the signed policy
+    - policy.bin.prev the previous one, for rollback
+    - openssl.cnf generated: loads the provider, the guard provider and the TLS settings
+    - openssl.cnf.prev
+  - pki/tls/openssl.d/
+    - lexcipher.conf EL only: drop-in that loads lexcipher
+  - crypto-policies/policies/modules/
+    - LEXCIPHER.pmod EL only: TLS settings as a crypto-policies module
+</FileTree>
+
+On Enterprise Linux, OpenSSL programs pick lexcipher up from the system configuration. Elsewhere, point programs at `/etc/lexcipher/openssl.cnf` with `OPENSSL_CONF`, or include it from the system `openssl.cnf`.
+
+### Options
+
+| Flag | Meaning |
+|---|---|
+| `--root DIR` | Install below `DIR` instead of `/`, for image builds and tests. The smoke tests and `update-crypto-policies` run only when `DIR` is `/`. |
+| `--module P` | The provider module path (default `/usr/lib64/ossl-modules/lexcipher.so`). |
+| `--no-smoke` | Skip the smoke tests. |
+| `--allow-unsigned` | Accept an unsigned policy (development builds only). |
+| `--pkcs11 …` | Also serve PKCS#11 token keys through the policed `lexcipher-pkcs11` load. See [lexcipher-openssl](/docs/openssl/). |
+
+### Afterwards
+
+```sh
+lexcipherctl status               # profile, epoch, backend, signature, validity, previous: yes/no
+sudo lexcipherctl guard enable    # optional: lexcipher-guard for legacy APIs, in new processes
+sudo systemctl restart <service>  # running processes keep the policy they loaded
+```
+
+If `x509.chain_signature` is active and the guard is off, `apply` reminds you: for OpenSSL, that rule is enforced by the guard.
+
+## In containers
+
+The native files of each enforcer are ordinary files. The policy is the one that must pass the loader checks. None of the patterns below needs a privileged Pod or a root DaemonSet.
+
+| How `policy.bin` reaches the container | Passes |
+|---|---|
+| **Baked into the image** (`COPY --chown=0:0 --chmod=0644`) | **yes** (recommended) |
+| **`Secret` or `ConfigMap` with `subPath`** | **yes** |
+| **`image` volume**, mounted as the directory `/etc/lexcipher` | **yes** |
+| CSI volume presenting root-owned, read-only files | yes, check with `stat` |
+| root-owned `hostPath` from a node that ran `lexcipherctl apply` | yes, where `hostPath` is allowed |
+| `Secret` or `ConfigMap` mounted as a **directory** | **no**: the files are symlinks into `..data/` |
+| a copy made by a non-root init container into an `emptyDir` | **no**: owned by that UID |
+| any volume that leaves the file group- or world-writable (`0660`, `0666`) | **no** |
+| user-owned `hostPath` | **no** |
+
+CI checks this table on a real cluster: lexcipher-openssl's `tests/k8s/run.sh` runs a non-root Pod for each pattern, including an OpenShift-style arbitrary UID, and checks that each loads the policy or is refused.
+
+<Tabs>
+<TabItem label="In the image (recommended)">
+
+```dockerfile
+FROM eclipse-temurin:21-jre
+COPY --chown=0:0 --chmod=0644 lexcipher-agent.jar   /usr/share/lexcipher/lexcipher-agent.jar
+COPY --chown=0:0 --chmod=0755 liblexcipher_jni.so   /usr/lib/lexcipher/liblexcipher_jni.so
+COPY --chown=0:0 --chmod=0644 policy.bin            /etc/lexcipher/policy.bin
+COPY app.jar /app/app.jar
+ENV JAVA_TOOL_OPTIONS="-javaagent:/usr/share/lexcipher/lexcipher-agent.jar"
+USER 1001
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]
+```
+
+The image build runs as root, so it can produce a root-owned, read-only file, while the container runs unprivileged. The policy is versioned and scanned with the image. A shared base image with these files is the usual way to roll lexcipher out to many services: a new policy is a new base image tag and a rollout.
+
+</TabItem>
+<TabItem label="Secret with subPath">
+
+```sh
+kubectl create secret generic lexcipher-policy --from-file=policy.bin
+```
+
+```yaml
+      containers:
+        - name: app
+          volumeMounts:
+            - name: lexcipher-policy
+              mountPath: /etc/lexcipher/policy.bin
+              subPath: policy.bin          # required: without it the file is a symlink
+              readOnly: true
+      volumes:
+        - name: lexcipher-policy
+          secret:
+            secretName: lexcipher-policy
+            defaultMode: 0444
+```
+
+The kubelet, which runs as root, writes the file. `subPath` mounts are not updated in place, which does not matter here: the policy is read once per process. Update the `Secret`, then roll the Deployment. A `ConfigMap` with `binaryData` works the same way.
+
+</TabItem>
+<TabItem label="image volume">
+
+Publish the policy as a small image and mount it **as the directory** `/etc/lexcipher`:
+
+```dockerfile
+FROM scratch
+COPY --chown=0:0 --chmod=0644 policy.bin /policy.bin
+```
+
+Kubernetes defines image volumes as directories only: a file `subPath` fails on containerd with `only directory subpath is supported`. To mount part of a larger image, keep the policy in its own directory and use a directory `subPath`.
+
+</TabItem>
+</Tabs>
+
+### When a container refuses its policy
+
+```sh
+stat -c '%u:%g %a %F' /etc/lexcipher/policy.bin   # must be 0:<any> 644 (or 444) regular file
+lexcipherctl check-load                           # OpenSSL images: the loader's exact checks
+java -jar /usr/share/lexcipher/lexcipher-agent.jar status   # Java images
+```
+
+| Message | Cause | Fix |
+|---|---|---|
+| `Too many levels of symbolic links` / `ELOOP` | `Secret` or `ConfigMap` mounted as a directory | mount with `subPath` |
+| `must be owned by root (uid 1001)` | copied by a non-root container | bake it into the image, or use a `Secret` |
+| `must be owned by root (uid 65534)` | Pod with user namespaces and no idmapped mounts | bake it into the image |
+| `is group/world writable (mode 660)` | writable volume or `defaultMode` | `defaultMode: 0444` |
+
+<Aside type="note" title="OpenShift">
+Under `restricted-v2`, Pods run with an arbitrary non-root UID and group `0`. A root-owned `0644` or `0444` policy is readable by that UID and passes the checks, so the image and `Secret` patterns work unchanged. `hostPath` needs an SCC that allows it, and on SELinux-enforcing nodes a label containers can read.
+</Aside>
+
+## Audit events from containers
+
+Events go to `/run/lexcipher/audit.sock`. To reach a node-level `lexcipher-auditd`, mount the directory read-only with `hostPath` `type: Directory` (connecting to a Unix socket does not need a writable mount). Without the socket, the enforcers still enforce the policy; only the events are lost.

@@ -1,0 +1,173 @@
+---
+title: Compiling and signing
+description: 'Every lexcipherctl command and flag: validate, build, verify, inspect, check-load, registry, gen, apply, rollback, status and guard.'
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+`validate` in CI on every change, `build --sign-key` where the key lives, `inspect` and `verify` to look at what you built, `apply` on the host. `lexcipherctl` exits with 0 on success and 1 on any error, and prints every problem on standard error, so it drops straight into a pipeline.
+</DeebSays>
+
+## Commands at a glance
+
+| Command | What it does | Needs |
+|---|---|---|
+| `validate <profile.yaml>` | Parse, check and cross-check; print `OK (profile …, epoch …)` | nothing |
+| `build <profile.yaml> --out <policy.bin> (--sign-key <key> \| --unsigned)` | Compile and sign | the signing key |
+| `verify <policy.bin> --key <p384.pem>` | Check the signature against one key | the public or private key |
+| `inspect <policy.bin>` | Print every field and rule, decoded | nothing |
+| `check-load [policy.bin] [--anchors FILE \| --key PEM] [--allow-unsigned]` | Run the enforcers' exact loader checks | nothing |
+| `anchor <p384.pem>` | Print the key's trust-anchor line | the public or private key |
+| `registry list [class]` | Print every algorithm name lexcipher knows | nothing |
+| `registry check <inventory.tsv>…` | Check that every implementation in an OpenSSL inventory is in the registry | an inventory |
+| `gen (openssl-cnf \| el-dropin \| pmod) <profile.yaml> …` | Print OpenSSL configuration for the profile | nothing |
+| `apply <profile.yaml> --policy <signed.bin> …` | Stage, smoke-test and install a policy | root |
+| `rollback [--root DIR]` | Swap back to the previous installed files | root |
+| `status [--root DIR]` | Show the installed policy | nothing |
+| `guard (enable \| disable \| status) [--root DIR] [--lib P]` | Turn `lexcipher-guard` on or off for new processes | root |
+
+## validate
+
+```sh
+lexcipherctl validate policy.yaml
+```
+
+Runs the whole compiler without writing anything: the strict schema, name resolution, the rule checks and the cross-checks. Every error and warning is printed with its path in the YAML. Run it on every pull request that changes a policy. The [rules reference](/docs/policy/rules-reference/#errors-and-warnings) lists what it checks.
+
+## build
+
+```sh
+lexcipherctl build policy.yaml --out policy.bin --sign-key policy-signing.pem
+# wrote <n> bytes to policy.bin (ECDSA P-384 signed, self-verified)
+```
+
+- Pass exactly one of `--sign-key` or `--unsigned`.
+- `--sign-key` takes anything the `openssl` command line accepts as a key: a PEM file, or a `pkcs11:` URI for a key in an HSM (below). The key must be EC P-384; any other key is refused.
+- The signature is ECDSA with SHA-384 over the first 1600 bytes of the file. `build` verifies it before writing.
+- The file is written to a temporary name, synced and renamed, with mode `0644`.
+- `--unsigned` writes a policy only **development** builds of the enforcers accept. Release builds refuse it.
+
+The validity window is fixed at build time: with `validity: { days: 90 }`, the policy is valid from five minutes before the build (to tolerate clock skew between hosts) for 90 days.
+
+### Signing with a key in an HSM
+
+`lexcipherctl` links no crypto library: it signs by running `openssl`. It runs it with `OPENSSL_CONF=/dev/null`, so a host that already loads lexcipher cannot influence how its own policy is signed. Two environment variables change that:
+
+| Variable | Default | Use |
+|---|---|---|
+| `LEXCIPHERCTL_OPENSSL` | `openssl` | The `openssl` binary to run. |
+| `LEXCIPHERCTL_OPENSSL_CONF` | `/dev/null` | An OpenSSL configuration for signing only: one that activates `default` and pkcs11-provider for the token. It must not load lexcipher. |
+
+```sh
+export LEXCIPHERCTL_OPENSSL_CONF=/etc/pki/signing/openssl-pkcs11.cnf
+lexcipherctl build policy.yaml --out policy.bin \
+    --sign-key 'pkcs11:object=policy-signing;type=private'
+```
+
+### Creating a signing key
+
+Any EC P-384 key works. For a key in a file:
+
+```sh
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-384 -out policy-signing.pem
+chmod 600 policy-signing.pem
+lexcipherctl anchor policy-signing.pem > anchors.hex     # the public half, for the enforcers
+```
+
+Keep the private key off production hosts. See [Keys and trust anchors](/docs/policy/keys-and-trust-anchors/).
+
+## verify
+
+```sh
+lexcipherctl verify policy.bin --key policy-signing.pem
+# policy.bin: signature OK
+```
+
+Checks the framing and the signature against one key. An unsigned file is reported as `not signed`.
+
+## inspect
+
+```sh
+lexcipherctl inspect policy.bin
+```
+
+Prints the file size, the signature algorithm and length, `profile_id`, `epoch`, the validity window (Unix times), the backend, `default_action`, the minimum OpenSSL version and the compiler version. Then, for each algorithm class, the class default and the names under each mode; each active RSA, EC, DH, PBKDF2, HMAC, TLS and X.509 rule with its parameters; and the audit settings.
+
+<Aside type="caution">
+`inspect` does **not** verify the signature: it shows what a file says, not that it is genuine. Use `verify` or `check-load` for that. For a file in an older format version, it prints the header only.
+</Aside>
+
+## check-load
+
+```sh
+lexcipherctl check-load                                 # /etc/lexcipher/policy.bin, compiled-in anchors
+lexcipherctl check-load /etc/lexcipher/policy.bin --key policy-signing.pem
+```
+
+Runs the same file checks as the release enforcers (not a symlink, a regular file, owned by root, not writable by group or others, bounded size), then the framing, the signature (against `lexcipherctl`'s compiled-in anchors, an `--anchors` file or one `--key`) and the meaning of the fields (validity window, minimum OpenSSL). It works inside a Pod with a read-only root file system, which makes it the tool for "why does this container refuse its policy?". `--allow-unsigned` accepts an unsigned file.
+
+## registry
+
+```sh
+lexcipherctl registry list            # every class
+lexcipherctl registry list cipher     # one class: class, index, canonical:alias:alias…
+```
+
+Every name a policy may use. `registry check` takes inventories made by `tools/openssl-inventory.sh` in lexcipher-openssl and fails if an OpenSSL build implements something the registry does not know, which would otherwise be governed only by defaults.
+
+## gen
+
+```sh
+lexcipherctl gen openssl-cnf policy.yaml > /etc/lexcipher/openssl.cnf   # any distribution
+lexcipherctl gen el-dropin policy.yaml                                  # EL: /etc/pki/tls/openssl.d/ drop-in
+lexcipherctl gen pmod policy.yaml                                       # EL: crypto-policies module
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--module P` | `/usr/lib64/ossl-modules/lexcipher.so` | Path of the provider module. |
+| `--policy P` | the provider's built-in path | A policy file below `/etc/lexcipher/` (used by `apply` for staging). |
+| `--pkcs11` and `--pkcs11-module P`, `--pkcs11-init-args S`, `--pkcs11-pin-file P`, `--pkcs11-assume-fips`, `--pkcs11-quirks Q` | off | Serve keys held in a PKCS#11 token through a second, policed load (`lexcipher-pkcs11`). Any of the sub-flags implies `--pkcs11`. See [lexcipher-openssl](/docs/openssl/). |
+
+The generated `openssl.cnf` sets `config_diagnostics = 1`, activates the `lexcipher` provider with the profile's backend and a guard provider (so OpenSSL never falls back to `default`), sets `default_properties`, and, when the profile has `tls`, a `system_default` section with its TLS settings.
+
+## apply, rollback, status, guard
+
+```sh
+sudo lexcipherctl apply policy.yaml --policy policy.bin
+sudo lexcipherctl rollback
+lexcipherctl status
+sudo lexcipherctl guard enable
+```
+
+These install and manage a policy on a host: see [Delivering a policy](/docs/policy/delivery/). `apply` takes the same `--module` and PKCS#11 flags as `gen`, plus `--root DIR` (install below `DIR`, for image builds and tests), `--no-smoke` and `--allow-unsigned`.
+
+## In CI
+
+<Tabs>
+<TabItem label="Every pull request">
+
+```sh
+for f in policies/*.yaml; do lexcipherctl validate "$f"; done
+```
+
+No key needed. Fails the check on any error.
+
+</TabItem>
+<TabItem label="Release">
+
+```sh
+lexcipherctl build policies/prod.yaml --out dist/policy.bin \
+    --sign-key 'pkcs11:object=policy-signing;type=private'
+lexcipherctl verify dist/policy.bin --key policy-signing.pub.pem
+lexcipherctl inspect dist/policy.bin > dist/policy.txt    # human-readable record for review
+```
+
+Run where the signing key is reachable, and nowhere else.
+
+</TabItem>
+</Tabs>
