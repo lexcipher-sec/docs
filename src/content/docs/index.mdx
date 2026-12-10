@@ -1,0 +1,52 @@
+---
+title: lexcipher docs
+description: How every piece of lexcipher works, how to run it, and the decision behind each design choice.
+template: splash
+hero:
+  title: Cryptographic law, enforced at runtime.
+  tagline: One signed policy decides which algorithms, key sizes and TLS settings every process may use, OpenSSL services and Java applications alike. These docs explain how each piece works, how to run it, and why it was built that way.
+  image:
+    file: ../../assets/deeb.svg
+    alt: Deeb, the lexcipher wolf, with round glasses and a red neckerchief
+  actions:
+    - text: What is lexcipher?
+      link: /docs/start/what-is-lexcipher/
+      icon: right-arrow
+    - text: About these docs
+      link: /docs/start/about-these-docs/
+      variant: minimal
+---
+
+import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import DeebSays from '../../components/DeebSays.astro';
+import OnePolicy from '../../components/diagrams/OnePolicy.astro';
+
+<DeebSays title="Hi, I'm Deeb">
+I keep the gate, and I read every decision record. On every page I'll sum up what matters in plain words, and point you to the code, the pull request or the measurement behind it.
+</DeebSays>
+
+## One policy, decided everywhere
+
+The policy is written once, signed once, and checked by two enforcers at the moment a process picks an algorithm. A process without a valid policy is refused, not trusted.
+
+<OnePolicy />
+
+## The pieces
+
+<CardGrid>
+  <LinkCard
+    title="lexcipher-openssl"
+    description="An OpenSSL 3 provider that allows, denies or audits algorithms, key sizes and TLS parameters in every OpenSSL process, plus lexcipherctl and lexcipher-auditd."
+    href="https://github.com/lexcipher-sec/lexcipher-openssl"
+  />
+  <LinkCard
+    title="lexcipher-java"
+    description="A Java agent that decides every JCA and Bouncy Castle choice with the same signed policy, on Java 8 to 26."
+    href="https://github.com/lexcipher-sec/lexcipher-java"
+  />
+  <LinkCard
+    title="bisbis"
+    description="The test cat: tests, CPU, leaks, benchmarks and flamegraphs on a pull request, compared with main and with no lexcipher at all."
+    href="https://github.com/lexcipher-sec/bisbis"
+  />
+</CardGrid>

@@ -1,0 +1,57 @@
+---
+title: What is lexcipher?
+description: One signed cryptographic policy, enforced inside every OpenSSL 3 process and every Java application.
+sidebar:
+  order: 1
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import OnePolicy from '../../../components/diagrams/OnePolicy.astro';
+
+<DeebSays title="Deeb's summary">
+You write down which cryptography is allowed. lexcipher signs that rule book and checks it inside every process, at the moment a program picks an algorithm or a key. It adds no cryptography of its own: it only decides what may run.
+</DeebSays>
+
+lexcipher enforces **one signed cryptographic policy** in two places:
+
+- **OpenSSL 3.** A provider loads in front of the real one (`default` or `fips`) and decides, for every fetch and every operation, whether the policy allows it. Applications keep calling OpenSSL exactly as they do today.
+- **Java.** A Java agent (`-javaagent:lexcipher-agent.jar`, Java 8 and later) observes the points where every JCA and Bouncy Castle algorithm is chosen and keyed, and asks a small native library whether the policy allows it.
+
+Both read the same `policy.bin`, through the same format, algorithm registry and rule evaluation (`lexcipher-format`), so the same algorithm gets the same answer in OpenSSL and in Java.
+
+<OnePolicy />
+
+## Three answers
+
+Every rule answers with one of three decisions, and every rule can run in `audit` mode first, so a rollout can see what applications really use before anything is blocked.
+
+| | Decision | What happens |
+|---|---|---|
+| ![](../../../assets/scenes/allow.svg) | **allow** | The call proceeds as if lexcipher were not there. |
+| ![](../../../assets/scenes/audit.svg) | **audit** | The call proceeds, and an audit event is sent to `lexcipher-auditd` (`/run/lexcipher/audit.sock`). |
+| ![](../../../assets/scenes/deny.svg) | **deny** | The call fails the way the API already reports failure: in OpenSSL the fetch or `init` fails; in Java the call throws the exception it declares, such as `NoSuchAlgorithmException` or `InvalidKeyException`. |
+
+## A signed policy, or nothing
+
+![The owl beside a scroll sealed with a red keyhole seal: "policy.bin: signed, sealed, epoch +1."](../../../assets/scenes/sign.svg)
+
+`lexcipherctl` compiles a YAML policy into `policy.bin` and signs it. The enforcers only accept a policy signed with a key whose anchor is compiled into them.
+
+**Fail closed.** If the policy is missing, unsigned, expired, corrupted or older than the installed one, the OpenSSL provider refuses to load, and a guard provider stops OpenSSL from quietly falling back to `default`. Without a valid policy, the Java agent refuses application cryptography.
+
+## The pieces
+
+| Piece | Repository | Role |
+|---|---|---|
+| `lexcipher-provider` | [lexcipher-openssl](https://github.com/lexcipher-sec/lexcipher-openssl) | The OpenSSL 3 provider (`liblexcipher_provider.so`) |
+| `lexcipher-guard` | lexcipher-openssl | A preload library that applies the policy to OpenSSL's legacy APIs and blocks provider and configuration bypasses |
+| `lexcipherctl` | lexcipher-openssl | Compiles YAML policies into a signed `policy.bin`, generates OpenSSL configuration, installs and rolls back policies |
+| `lexcipher-auditd` | lexcipher-openssl | Collects audit events: JSON lines, a hash-chained log, Prometheus metrics |
+| `lexcipher-format` | lexcipher-openssl | The `policy.bin` format, shared by the compiler and both enforcers |
+| `lexcipher-agent.jar` | [lexcipher-java](https://github.com/lexcipher-sec/lexcipher-java) | The Java agent: hooks where Java chooses and keys an algorithm |
+| `liblexcipher_jni.so` | lexcipher-java | The native engine: maps Java names onto the registry and decides |
+| bisbis | [bisbis](https://github.com/lexcipher-sec/bisbis) | The test cat: measures every pull request |
+
+:::caution[Pre-release]
+Both enforcers are pre-release (0.x). The policy format, the YAML schema and the command-line tools may still change in minor releases. Roll out with a policy in `audit` mode first.
+:::

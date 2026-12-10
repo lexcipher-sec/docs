@@ -1,0 +1,82 @@
+---
+/** One policy, decided everywhere: policy.yaml → lexcipherctl → policy.bin → both enforcers → allow / audit / deny. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 445" xml:space="preserve" role="img" aria-label="policy.yaml is compiled and signed by lexcipherctl into policy.bin. The OpenSSL provider and the Java agent both enforce it; each decision is allow, audit or deny. Without a valid policy every application call is refused.">
+    <defs>
+      <filter id="op-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="op-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="op-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .op-t { font: 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .op-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .op-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .op-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .op-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="20" y="30" class="op-lbl">YOU WRITE</text>
+    <text x="300" y="30" class="op-lbl">ONCE, AT BUILD TIME</text>
+    <text x="600" y="30" class="op-lbl">IN EVERY PROCESS, AT EVERY CALL</text>
+
+    <g filter="url(#op-rough)">
+      <path class="op-box" d="M24 60 L206 60 L230 84 L230 250 L24 250 Z"></path>
+      <path class="op-ln" d="M206 60 L206 84 L230 84"></path>
+      <rect class="op-box" x="290" y="112" width="190" height="78" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="op-box" x="300" y="262" width="170" height="92" rx="10" style="fill:#FFEDD5"></rect>
+      <circle cx="452" cy="338" r="22" fill="#B3261E" stroke="#151515" stroke-width="2.4"></circle>
+      <rect class="op-box" x="600" y="70" width="230" height="104" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="op-box" x="600" y="236" width="230" height="104" rx="10" style="fill:#DBEAFE"></rect>
+      <path class="op-box" d="M920 205 L975 160 L1030 205 L975 250 Z" style="fill:#FEF3C7"></path>
+      <path class="op-ln" d="M230 150 C252 150 262 151 288 151" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M385 190 L385 258" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M470 296 C530 296 540 130 598 124" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M470 304 C530 304 550 290 598 288" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M830 122 C880 122 880 196 918 204" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M830 288 C880 288 880 214 918 207" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M1030 205 C1052 205 1058 190 1060 150" style="stroke:#047857" marker-end="url(#op-ah)"></path>
+      <path class="op-ln" d="M1030 205 C1052 205 1058 225 1060 262" style="stroke:#B91C1C" marker-end="url(#op-ah)"></path>
+      <rect x="1000" y="92" width="88" height="52" rx="8" fill="#E3F4EC" stroke="#047857" stroke-width="2.2"></rect>
+      <rect x="1000" y="268" width="88" height="52" rx="8" fill="#FBE3E1" stroke="#B91C1C" stroke-width="2.2"></rect>
+      <rect x="905" y="350" width="140" height="52" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="2.2"></rect>
+      <path class="op-ln" d="M975 250 L975 346" style="stroke:#B45309" marker-end="url(#op-ah)"></path>
+    </g>
+
+    <text x="40" y="92" class="op-t" font-weight="700">policy.yaml</text>
+    <text x="40" y="122" class="op-ts">signatures:</text>
+    <text x="40" y="142" class="op-ts">  allow: [ECDSA]</text>
+    <text x="40" y="162" class="op-ts">  deny: [RSA-SHA2-224]</text>
+    <text x="40" y="182" class="op-ts">  audit: [RSA-SHA1]</text>
+    <text x="40" y="202" class="op-ts">rand:</text>
+    <text x="40" y="222" class="op-ts">  allow: [HASH-DRBG]</text>
+
+    <text x="385" y="146" class="op-t" text-anchor="middle" font-weight="700">lexcipherctl</text>
+    <text x="385" y="168" class="op-ts" text-anchor="middle">compile + sign</text>
+    <text x="385" y="300" class="op-t" text-anchor="middle" font-weight="700">policy.bin</text>
+    <text x="372" y="322" class="op-ts" text-anchor="middle">ECDSA P-384</text>
+    <text x="452" y="343" class="op-t" text-anchor="middle" style="fill:#fff;font-size:13px">✓</text>
+    <text x="402" y="228" class="op-lbl">signed</text>
+
+    <text x="715" y="106" class="op-t" text-anchor="middle" font-weight="700">lexcipher-openssl</text>
+    <text x="715" y="128" class="op-ts" text-anchor="middle">OpenSSL 3 provider</text>
+    <text x="715" y="150" class="op-ts" text-anchor="middle">every process on the host</text>
+    <text x="715" y="272" class="op-t" text-anchor="middle" font-weight="700">lexcipher-java</text>
+    <text x="715" y="294" class="op-ts" text-anchor="middle">-javaagent, Java 8–26</text>
+    <text x="715" y="316" class="op-ts" text-anchor="middle">JCA + Bouncy Castle</text>
+
+    <text x="975" y="200" class="op-ts" text-anchor="middle">policy</text>
+    <text x="975" y="216" class="op-ts" text-anchor="middle">says</text>
+    <text x="1044" y="114" class="op-t" text-anchor="middle" style="fill:#047857" font-weight="700">allow</text>
+    <text x="1044" y="132" class="op-lbl" text-anchor="middle">proceeds</text>
+    <text x="1044" y="290" class="op-t" text-anchor="middle" style="fill:#B91C1C" font-weight="700">deny</text>
+    <text x="1044" y="308" class="op-lbl" text-anchor="middle">refused</text>
+    <text x="975" y="372" class="op-t" text-anchor="middle" style="fill:#B45309" font-weight="700">audit</text>
+    <text x="975" y="390" class="op-lbl" text-anchor="middle">proceeds + event</text>
+
+    <text x="500" y="428" class="op-ts" style="fill:#B3261E">no valid policy → every application call is refused</text>
+    <path d="M494 424 C470 424 462 400 462 366" fill="none" stroke="#B3261E" stroke-width="1.8" stroke-dasharray="5 5" marker-end="url(#op-ahr)"></path>
+  </svg>
+  <figcaption>One format, one registry, one set of rules: the OpenSSL provider and the Java agent read the same <code>policy.bin</code> and give the same answer for the same algorithm.</figcaption>
+</figure>

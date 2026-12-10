@@ -1,0 +1,193 @@
+/*
+ * lexcipher docs theme: the brand's paper, ink and red (assets of lexcipher-sec/.github),
+ * on top of Starlight's own variables, so every built-in component follows it.
+ */
+
+:root {
+  --lx-paper: #fbf8f1;
+  --lx-paper-2: #f3eee2;
+  --lx-ink: #151515;
+  --lx-red: #b3261e;
+  --lx-allow: #047857;
+  --lx-allow-bg: #e3f4ec;
+  --lx-audit: #b45309;
+  --lx-audit-bg: #fef3c7;
+  --lx-deny: #b91c1c;
+  --lx-deny-bg: #fbe3e1;
+  --lx-rule: #d9d2c3;
+  /* a hand-drawn edge, like the ink drawings */
+  --lx-sketch: 255px 12px 225px 12px / 12px 225px 12px 255px;
+  --lx-sketch-2: 12px 225px 12px 255px / 255px 12px 225px 12px;
+
+  --sl-font: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --sl-font-mono: 'Cascadia Code', Cascadia, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --lx-serif: 'Iowan Old Style', Charter, Georgia, 'Times New Roman', serif;
+
+  /* dark */
+  --sl-color-accent-low: #3a1412;
+  --sl-color-accent: #e0675e;
+  --sl-color-accent-high: #f6c9c4;
+  --sl-color-white: #fbf8f1;
+  --sl-color-gray-1: #ede8dc;
+  --sl-color-gray-2: #d6d0c2;
+  --sl-color-gray-3: #a8a296;
+  --sl-color-gray-4: #6b6760;
+  --sl-color-gray-5: #3a3631;
+  --sl-color-gray-6: #24221f;
+  --sl-color-black: #151515;
+  --lx-card: #1b1b1b;
+  --lx-line: var(--sl-color-gray-2);
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #f6dad7;
+  --sl-color-accent: #b3261e;
+  --sl-color-accent-high: #7a1912;
+  --sl-color-white: #151515;
+  --sl-color-gray-1: #262626;
+  --sl-color-gray-2: #374151;
+  --sl-color-gray-3: #64748b;
+  --sl-color-gray-4: #8e8a82;
+  --sl-color-gray-5: #d9d2c3;
+  --sl-color-gray-6: #f3eee2;
+  --sl-color-gray-7: #f8f4ea;
+  --sl-color-black: #fbf8f1;
+  --lx-card: #ffffff;
+  --lx-line: #151515;
+}
+
+/* paper with a faint dot grid */
+body {
+  background-image: radial-gradient(color-mix(in srgb, var(--sl-color-white) 6%, transparent) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+/* headings: the wordmark's bold serif */
+.sl-markdown-content :is(h1, h2, h3),
+h1#_top,
+.hero h1 {
+  font-family: var(--lx-serif);
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.site-title {
+  font-family: var(--lx-serif);
+  font-weight: 800;
+}
+
+/* header: an ink rule, like the banner */
+header.header {
+  border-bottom: 2px solid var(--lx-line);
+}
+
+/* links: underlined in red */
+.sl-markdown-content a:not(.card a, .sl-link-card, .lx-btn) {
+  text-decoration-color: var(--sl-color-accent);
+  text-underline-offset: 3px;
+  text-decoration-thickness: 2px;
+}
+
+/* cards and link cards: ink boxes with a hand-drawn edge and an offset shadow */
+.card,
+.sl-link-card {
+  background: var(--lx-card) !important;
+  border: 2px solid var(--lx-line) !important;
+  border-radius: var(--lx-sketch) !important;
+  box-shadow: 4px 4px 0 var(--lx-line);
+}
+.sl-link-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0 var(--lx-line);
+}
+
+/* hero buttons */
+.hero .sl-flex a,
+.action {
+  border-radius: var(--lx-sketch) !important;
+  border: 2px solid var(--lx-line) !important;
+  box-shadow: 3px 3px 0 var(--lx-line);
+  font-family: var(--sl-font-mono);
+}
+
+/* asides keep Starlight's meaning, with the sketch edge */
+.starlight-aside {
+  border-radius: var(--lx-sketch-2);
+}
+
+/* code blocks: the dark slate of the architecture drawing */
+.expressive-code .frame {
+  border-radius: var(--lx-sketch-2) !important;
+}
+
+/* ---------- Deeb's notes ---------- */
+.lx-deeb {
+  display: grid;
+  grid-template-columns: 58px 1fr;
+  gap: 14px;
+  align-items: start;
+  margin: 1.5rem 0;
+  padding: 14px 18px;
+  background: var(--lx-card);
+  border: 2px solid var(--lx-line);
+  border-radius: var(--lx-sketch);
+}
+.lx-deeb img {
+  width: 58px;
+  height: auto;
+  margin: 0 !important;
+}
+.lx-deeb .lx-deeb-title {
+  display: block;
+  font: 600 0.75rem/1 var(--sl-font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--sl-color-accent);
+  margin-bottom: 6px;
+}
+.lx-deeb .lx-deeb-body > :first-child {
+  margin-top: 0;
+}
+
+/* ---------- diagrams ---------- */
+.lx-figure {
+  margin: 1.5rem 0;
+  padding: 16px 16px 6px;
+  background: #ffffff;
+  border: 2px solid var(--sl-color-gray-5);
+  border-radius: var(--lx-sketch);
+}
+.lx-figure svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.lx-figure figcaption {
+  font: 0.8rem/1.5 var(--sl-font-mono);
+  color: #64748b;
+  padding: 8px 4px 6px;
+  margin-top: 6px;
+  border-top: 1.5px dashed #d9d2c3;
+}
+
+/* decision status pills */
+.lx-pill {
+  display: inline-block;
+  font: 600 0.72rem/1 var(--sl-font-mono);
+  padding: 4px 8px;
+  border: 1.5px solid currentColor;
+  border-radius: var(--lx-sketch-2);
+}
+.lx-pill.accepted { color: var(--lx-allow); background: var(--lx-allow-bg); }
+.lx-pill.proposed { color: var(--lx-audit); background: var(--lx-audit-bg); }
+.lx-pill.superseded { color: #64748b; }
+
+/* scene drawings inside tables stay small */
+.sl-markdown-content td img {
+  width: 200px;
+  max-width: 200px;
+  height: auto;
+}
+.sl-markdown-content p > img {
+  max-width: 560px;
+  margin-inline: auto;
+}
