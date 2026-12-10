@@ -45,11 +45,11 @@ Records are never deleted or renumbered. A changed decision gets a new record, a
 | [0017](/docs/decisions/0017-handwritten-ffi-generated-constants/) | Hand-written FFI, with constants generated from the system headers | Accepted |
 | [0018](/docs/decisions/0018-dev-only-build-features/) | Development-only provider features | Accepted |
 | [0019](/docs/decisions/0019-error-reporting/) | Errors are raised through libcrypto's `ERR_*` with `ERR_LIB_PROV` | Accepted |
-| 0020 | Provider config values must not collide with section names | Accepted |
-| 0022 | A `null` guard provider; lexcipher exports encoders, decoders and store | Accepted |
-| 0024 | Full OpenSSL coverage: a per-class registry, format v2 | Accepted |
-| 0026 | Operation-time checks with a context side table (T1, EC, PBKDF2, HMAC, audit) | Accepted |
-| 0027 | An inner provider for backend-internal PBKDF2, `fips=yes` properties, and no digests from PKCS#11 tokens | Accepted |
+| [0020](/docs/decisions/0020-provider-config-values/) | Provider config values must not collide with section names | Accepted |
+| [0022](/docs/decisions/0022-null-guard-and-encoder-export/) | A `null` guard provider; lexcipher exports encoders, decoders and store | Accepted |
+| [0024](/docs/decisions/0024-full-openssl-coverage-registry-v2/) | Full OpenSSL coverage: a per-class registry, format v2 | Accepted |
+| [0026](/docs/decisions/0026-operation-checks-side-table/) | Operation-time checks with a context side table (T1, EC, PBKDF2, HMAC, audit) | Accepted |
+| [0027](/docs/decisions/0027-inner-police-fips-props-pkcs11/) | An inner provider for backend-internal PBKDF2, `fips=yes` properties, and no digests from PKCS#11 tokens | Accepted |
 
 ## The policy
 
@@ -59,8 +59,8 @@ Records are never deleted or renumbered. A changed decision gets a new record, a
 | [0007](/docs/decisions/0007-policy-signature-algorithm/) | Sign `policy.bin` with ECDSA P-384, verified by the backend | Proposed |
 | [0008](/docs/decisions/0008-binary-format-zerocopy/) | A fixed little-endian layout with zerocopy, no packed structs | Proposed |
 | [0014](/docs/decisions/0014-anti-rollback-and-expiry/) | Anti-rollback with an epoch and an expiry date | Proposed |
-| 0023 | YAML profiles are the only source of rules (`serde-saphyr`, in `lexcipherctl` only) | Accepted |
-| 0025 | Policy signing: ECDSA P-384 through the `openssl` CLI, verified by the backend | Accepted |
+| [0023](/docs/decisions/0023-yaml-profiles-serde-saphyr/) | YAML profiles are the only source of rules (`serde-saphyr`, in `lexcipherctl` only) | Accepted |
+| [0025](/docs/decisions/0025-policy-signing-ecdsa-p384/) | Policy signing: ECDSA P-384 through the `openssl` CLI, verified by the backend | Accepted |
 
 ## Audit and randomness
 
@@ -74,23 +74,23 @@ Records are never deleted or renumbered. A changed decision gets a new record, a
 | ADR | Decision | Status |
 |---|---|---|
 | [0015](/docs/decisions/0015-phase1-generators-and-crypto-policies/) | On Enterprise Linux, work with crypto-policies instead of replacing `openssl.cnf` | Proposed |
-| 0021 | A test matrix in Wolfi containers; OpenSSL 4.x as experimental | Accepted |
-| 0028 | `lexcipherctl gen`, `apply` and `rollback`, a staging smoke test, and `lexcipher-auditd` | Accepted |
-| 0029 | Rename to Bawwab (an earlier name); CI build jobs on EL10 | Accepted |
-| 0031 | Published as lexcipher under the `lexcipher-sec` organisation | Accepted |
+| [0021](/docs/decisions/0021-test-matrix-wolfi-containers/) | A test matrix in Wolfi containers; OpenSSL 4.x as experimental | Accepted |
+| [0028](/docs/decisions/0028-phase1-apply-generators-auditd/) | `lexcipherctl gen`, `apply` and `rollback`, a staging smoke test, and `lexcipher-auditd` | Accepted |
+| [0029](/docs/decisions/0029-rename-bawwab-and-ci-on-el10/) | Rename to Bawwab (an earlier name); CI build jobs on EL10 | Accepted |
+| [0031](/docs/decisions/0031-rename-lexcipher-and-org/) | Published as lexcipher under the `lexcipher-sec` organisation | Accepted |
 
 ## lexcipher-java
 
 | ADR | Decision | Status |
 |---|---|---|
-| 0030 | Java through a generator and an agent jar, not a JCA provider | Superseded by 0032 |
-| 0032 | Java is a separate component, `lexcipher-java`; the OpenSSL side is untouched | Accepted |
-| 0033 | The Java decision engine is the Rust `lexcipher-format`, called over JNI | Accepted |
-| 0034 | Java interception at choke points; keys are checked on the real key | Accepted |
-| 0035 | Java names are mapped onto the registry by their parts | Accepted |
-| 0036 | Algorithm coverage is proven in CI from the real JDKs and Bouncy Castle | Accepted |
-| 0037 | lexcipher-java repository governance and first pre-release | Accepted |
-| 0038 | The Java agent adds its hooks with ASM, not Byte Buddy | Proposed |
+| [0030](/docs/decisions/0030-java-generator-and-agent/) | Java through a generator and an agent jar, not a JCA provider | Superseded by 0032 |
+| [0032](/docs/decisions/0032-lexcipher-java-separate-component/) | Java is a separate component, `lexcipher-java`; the OpenSSL side is untouched | Accepted |
+| [0033](/docs/decisions/0033-java-engine-rust-jni/) | The Java decision engine is the Rust `lexcipher-format`, called over JNI | Accepted |
+| [0034](/docs/decisions/0034-java-interception-and-keys/) | Java interception at choke points; keys are checked on the real key | Accepted |
+| [0035](/docs/decisions/0035-java-name-mapping-by-parts/) | Java names are mapped onto the registry by their parts | Accepted |
+| [0036](/docs/decisions/0036-java-coverage-proof/) | Algorithm coverage is proven in CI from the real JDKs and Bouncy Castle | Accepted |
+| [0037](/docs/decisions/0037-java-repo-governance/) | lexcipher-java repository governance and first pre-release | Accepted |
+| [0038](/docs/decisions/0038-java-agent-asm-weaver/) | The Java agent adds its hooks with ASM, not Byte Buddy | Accepted |
 
 ## Writing a new record
 
