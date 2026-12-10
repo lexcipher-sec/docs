@@ -43,8 +43,8 @@ Every other function keeps the backend's pointer.
 
 <SideTable />
 
-- **A side table** maps the context pointer to `{slot, provctx, key bits or curve, digest,
-  PBKDF2 and HMAC facts}`. It is created in `newctx`, copied in `dupctx` and removed in
+- **A side table** maps the context pointer to its facts: the slot, the provider context, the key
+  bits or curve, the digest, and the PBKDF2 and HMAC parameters. It is created in `newctx`, copied in `dupctx` and removed in
   `freectx`. **An operation on a context the table doesn't know fails closed.**
 - **The decision is made at the operation.** Padding and digest are read from the backend's
   `get_ctx_params` at that moment, so a later `set_ctx_params` can't get around the rule.
