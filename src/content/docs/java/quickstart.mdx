@@ -125,7 +125,7 @@ public class Weak {
 ```
 
 fails when run with the agent. The call throws `NoSuchAlgorithmException`, and the message names both
-parts (the agent's tests check this exact text):
+parts. The engine's tests check this text; the agent adds the `lexcipher: ` prefix:
 
 ```text
 lexcipher: DES/CBC denied by policy (table); MD5 audited (table)
