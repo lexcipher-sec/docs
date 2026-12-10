@@ -35,7 +35,7 @@ calls. The policy is the same; only the place where it is enforced differs.
 |---|---|
 | `lexcipher-agent.jar` | A Java agent (`-javaagent:`, Java 8+) built on ASM. It adds calls to `Hooks` in the JDK and Bouncy Castle classes where algorithms are chosen and keyed. |
 | `liblexcipher_jni.so` | Rust. Loads and verifies `policy.bin` with `lexcipher-format`, maps the Java name onto the registry and returns allow, audit or deny. Sends audit events to `lexcipher-auditd`. See [The native engine](/docs/java/engine/). |
-| `policy.bin` | The same signed file the OpenSSL provider reads. |
+| `policy.bin` | The same signed file the OpenSSL provider reads ([format](/docs/policy/binary-format/)). |
 
 ## Start-up
 
@@ -76,6 +76,8 @@ is compiled for Java 8, and making the same calls through reflection generated a
 form at start-up.
 
 ## One checked call
+
+Where the hooks sit and why is decision [0034](/docs/decisions/0034-java-interception-and-keys/).
 
 <CallPath />
 
@@ -135,6 +137,9 @@ The one exception is `x509.chain_signature`: certificate-path validation is chec
 it, because TLS is what that rule is for. See [Keys and randomness](/docs/java/keys/#certificate-chains).
 
 ## Failing closed
+
+The reasons are in decision [0009](/docs/decisions/0009-fail-closed-semantics/); the OpenSSL side
+behaves the same way ([Failing closed](/docs/openssl/fail-closed/)).
 
 | What went wrong | What happens |
 |---|---|

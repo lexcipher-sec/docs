@@ -26,7 +26,8 @@ every copy it sees load. `new MD5Digest()` is decided exactly like `MessageDiges
   is built on those classes. But a custom constraint can only be installed from code, and
   application code can replace it (`setServicesConstraints(null)`).
 
-So the agent does not install a constraint. It **hooks `checkConstraints` itself**: whatever
+So the agent does not install a constraint (the options were weighed in decision
+[0030](/docs/decisions/0030-java-generator-and-agent/)). It **hooks `checkConstraints` itself**: whatever
 constraint the application sets, or removes, every report still reaches the policy.
 
 ## What is hooked

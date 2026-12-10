@@ -16,6 +16,8 @@ Java only asks questions and throws the answer.
 
 ## Why Rust over JNI
 
+Decision [0033](/docs/decisions/0033-java-engine-rust-jni/) has the full reasoning.
+
 A second parser of the signed policy, written in Java, would be a second place for a parsing or
 verification bug, and a second implementation of every rule to keep in step. Instead the library
 (`native/`, crate `lexcipher-jni`) uses `lexcipher-format` itself, pinned to a commit of
@@ -63,15 +65,18 @@ path costs at most one JNI call, and usually none (answers are cached in Java).
 
 ## Loading the policy
 
-`init` runs the provider's own loader and checks, in order:
+`init` runs the provider's own loader and checks, in order (the same checks as every loader:
+[Delivering a policy](/docs/policy/delivery/#what-every-loader-checks)):
 
 1. **Path.** `/etc/lexcipher/policy.bin`, or the `lexcipher.policy` property if it names a file
    below `/etc/lexcipher/` (no empty, `.` or `..` parts).
 2. **The file.** Opened with `O_NOFOLLOW` (not a symlink), a regular file, owned by root, not
    writable by group or others, read with a bounded size.
-3. **Signature.** ECDSA P-384 over the whole payload, against the trust anchors compiled into the
-   library. Release builds accept signed policies only.
-4. **Semantics.** The format's own checks, including the validity window.
+3. **Signature.** ECDSA P-384 over the whole payload, against the
+   [trust anchors](/docs/policy/keys-and-trust-anchors/#trust-anchors) compiled into the library
+   (decision [0025](/docs/decisions/0025-policy-signing-ecdsa-p384/)). Release builds accept signed policies only.
+4. **Semantics.** The format's own checks, including the
+   [validity window](/docs/policy/anti-rollback-and-expiry/#validity-window).
 
 Any failure is kept, and every application crypto call is then refused with it. On success a
 `java-init` event is sent.
@@ -104,12 +109,12 @@ as in the OpenSSL provider.
 
 For a compound name, one event is sent per part that is not plainly allowed. The event's decision
 is `enforce_deny` for a denial, `audit_pass` for an audited rule violation and `audit_use` for an audited
-table entry. The format of the events is described in [Operations](/docs/operations/).
+table entry. The event format is described in [Audit events](/docs/operations/audit-events/).
 
 ## Never a crash
 
 The library runs inside the JVM, so a panic would take the application down. Every JNI entry point
-catches panics and returns the fail-closed answer instead (for `init`: "panic while loading the
+catches panics (decision [0013](/docs/decisions/0013-ffi-panic-and-unsafe-policy/)) and returns the fail-closed answer instead (for `init`: "panic while loading the
 policy"). The engine is fuzzed weekly and on change with any name, any numbers and any policy shape.
 
 ## Building it

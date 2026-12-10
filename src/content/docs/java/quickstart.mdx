@@ -18,8 +18,9 @@ JVM. Start with a policy in `audit` mode and read the events before you enforce 
 
 - Linux on `amd64` or `arm64`.
 - Java 8 or later. CI runs the agent on Temurin 8, 11, 17, 21, 25 and 26.
-- A signed `policy.bin` in `/etc/lexcipher/`, written with `lexcipherctl` from
-  [lexcipher-openssl](/docs/openssl/). The Java agent reads the same file as the OpenSSL provider.
+- A signed `policy.bin` in `/etc/lexcipher/`, [written](/docs/policy/writing-a-policy/) and
+  [compiled and signed](/docs/policy/compiling-and-signing/) with `lexcipherctl` from
+  [lexcipher-openssl](/docs/openssl/install/). The Java agent reads the same file as the OpenSSL provider.
 - For the native library: glibc 2.34 or later (EL9+, Debian 12+, Ubuntu 22.04+), or musl (Alpine)
   with `libgcc`.
 
@@ -27,7 +28,8 @@ JVM. Start with a policy in `audit` mode and read the events before you enforce 
 The native library only loads policies signed by a key whose public half was compiled into it.
 Release builds trust only the lexcipher-sec release key. To enforce policies you sign yourself,
 build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST_ANCHORS`
-(`lexcipherctl anchor key.pem` prints the line). See [Policy](/docs/policy/).
+(`lexcipherctl anchor key.pem` prints the line). See
+[Keys and trust anchors](/docs/policy/keys-and-trust-anchors/).
 </Aside>
 
 ## Install and run
@@ -35,7 +37,8 @@ build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST
 <Steps>
 
 1. **Put the policy in place.** On a host, `lexcipherctl apply` installs the policy, checks it with
-   a smoke test and keeps the previous one for `lexcipherctl rollback`:
+   a smoke test and keeps the previous one for `lexcipherctl rollback`
+   ([Apply and roll back](/docs/openssl/apply/)):
 
    ```sh
    sudo lexcipherctl apply policy.yaml --policy policy.bin
@@ -46,7 +49,7 @@ build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST
 
 2. **Install the package** from the
    [releases](https://github.com/lexcipher-sec/lexcipher-java/releases). Each file has a SHA-256
-   in `SHA256SUMS`.
+   in `SHA256SUMS`; see [Verifying a download](/docs/operations/releases/#verifying-a-download).
 
    <Tabs>
      <TabItem label="RPM (EL9+)">
@@ -63,7 +66,8 @@ build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST
        ```sh
        apk add --allow-untrusted ./lexcipher-java_0.1.0_alpha.5_x86_64.apk
        ```
-       The package depends on `libgcc`.
+       The package is not signed for `apk`, hence `--allow-untrusted` (the release workflow installs
+       it the same way). Check it against `SHA256SUMS` first. It depends on `libgcc`.
      </TabItem>
      <TabItem label="Tarball (no package manager)">
        ```sh
@@ -120,10 +124,11 @@ public class Weak {
 }
 ```
 
-fails like this when run with the agent:
+fails when run with the agent. The call throws `NoSuchAlgorithmException`, and the message names both
+parts. The engine's tests check this text; the agent adds the `lexcipher: ` prefix:
 
 ```text
-Exception in thread "main" java.security.NoSuchAlgorithmException: lexcipher: DES/CBC denied by policy (table); MD5 audited (table)
+lexcipher: DES/CBC denied by policy (table); MD5 audited (table)
 ```
 
 The message lists every part of the name that is not plainly allowed, denied parts first, so one
@@ -140,14 +145,16 @@ Add `-Dlexcipher.log=true` to print every audit and deny decision to stderr as w
 
 <Steps>
 
-1. Build the policy with its rules in `audit` mode, or with `default_action: audit`.
+1. Build the policy with its rules in `audit` mode, or with `default_action: audit`
+   ([Rolling out: audit first](/docs/policy/writing-a-policy/#rolling-out-audit-first)).
 2. Start the application with the agent. Nothing is refused; every use outside the policy is
-   reported to `lexcipher-auditd` (`/run/lexcipher/audit.sock`).
+   reported to `lexcipher-auditd` (`/run/lexcipher/audit.sock`); see
+   [Audit events](/docs/operations/audit-events/).
 3. Read the events. Inside Keycloak, for example, the audit stream shows MD5 and SHA-1 (Liquibase
    checksums), RSA-2048 realm keys and BLAKE2b (Argon2). Most applications use something you did
    not expect.
 4. Fix the application or adjust the policy, then switch the rules to `enforce` and sign a new
-   policy with a higher epoch.
+   policy with a higher [epoch](/docs/policy/anti-rollback-and-expiry/#epoch).
 
 </Steps>
 

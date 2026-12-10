@@ -36,6 +36,8 @@ The native library returns one line per setting, with a kind:
 
 ## The settings
 
+The policy fields are described in the [Rules reference](/docs/policy/rules-reference/#tls).
+
 | Property | Kind | From the policy |
 |---|---|---|
 | `jdk.tls.disabledAlgorithms` | `S` | denied digests, ciphers and signatures; `RSA keySize < N` from enforced `rsa.verify`; protocol versions below the enforced minimum; `DHE` handling (below); the `TLS_RSA_WITH_*` suites when RSA key transport is denied |

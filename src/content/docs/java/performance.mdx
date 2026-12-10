@@ -18,7 +18,7 @@ comes from bisbis, which measures each pull request against `main` and against n
 
 ## How it is measured
 
-[bisbis](https://github.com/lexcipher-sec/bisbis) runs on a pull request when asked
+[bisbis](/docs/testing/bisbis/) runs on a pull request when asked
 (`@bisbis bench`). It runs three builds side by side, interleaved, and reports medians:
 
 - **`default`**: the same JVM without lexcipher;
@@ -28,7 +28,7 @@ comes from bisbis, which measures each pull request against `main` and against n
 Throughput is the median of 5 rounds of 1 second each, in operations per second, under the
 `strict-dh3072` test policy. Start-up is the median of 5 rounds, measured on Temurin 8, 11, 17, 21
 and 25. A result is flagged only when it moves by more than 10 % **and** more than the spread
-between rounds. The tables below are copied from the bisbis reports on lexcipher-java pull
+between rounds ([Reading a bisbis report](/docs/testing/reading-bisbis/)). The tables below are copied from the bisbis reports on lexcipher-java pull
 requests #55 and #56 (CI runners, so absolute numbers vary between runs; compare within a table).
 
 ## Per call

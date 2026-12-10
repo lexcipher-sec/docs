@@ -39,7 +39,8 @@ algorithms inside it, decides every part, and the strictest part wins.
 | `ML-DSA` (the key chooses the parameter set) | the most permissive of `ML-DSA-44/65/87` here; the key's own set is checked when the key is generated or used |
 | `1.2.840.113549.1.1.11`, `OID.…` | resolved through the registry's OIDs, or to the provider's named service with the same implementation class |
 
-The mapping lives in `native/src/decide.rs` in lexcipher-java.
+The mapping lives in `native/src/decide.rs` in lexcipher-java. The reasoning is decision
+[0035](/docs/decisions/0035-java-name-mapping-by-parts/).
 
 ## Three rules
 
@@ -86,5 +87,5 @@ others, each with its reason. A policy cannot name them, so they follow the clas
 
 <Aside type="note">
 The registry is append-only: an index never changes meaning, so an old `policy.bin` keeps working
-with a newer engine. See [Policy](/docs/policy/).
+with a newer engine. See [Writing a policy](/docs/policy/writing-a-policy/#algorithm-lists).
 </Aside>

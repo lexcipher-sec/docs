@@ -67,14 +67,25 @@ still change. Start a rollout with a policy in `audit` mode.
 ## What it does not do
 
 - It sees cryptography that runs **in the JVM through Java code**. If an application loads its own
-  OpenSSL through JNI, that is the [OpenSSL provider's](/docs/openssl/) job.
+  OpenSSL through JNI, that is the [OpenSSL provider's](/docs/openssl/how-it-works/) job.
 - Code that deliberately removes the agent from inside the process (for example by retransforming
-  the hooked classes back) is out of scope. Like the OpenSSL guard, the agent protects against
+  the hooked classes back) is out of scope. Like the [OpenSSL guard](/docs/openssl/guard/), the agent protects against
   accidental and casual use of weak crypto. It is not a sandbox.
 - Algorithms OpenSSL does not have (GOST, Skein, Falcon, …) cannot be named in a policy. They
   follow the class default and `default_action`, so a deny-by-default policy blocks them.
 - Some parameters have no rule in the policy format yet, in Java or in OpenSSL: GCM tag and IV
   length, and the RSA-OAEP digest.
+
+## The decisions behind it
+
+- [0030](/docs/decisions/0030-java-generator-and-agent/): a Java agent plus generated JVM settings.
+- [0032](/docs/decisions/0032-lexcipher-java-separate-component/): lexcipher-java is its own component and repository.
+- [0033](/docs/decisions/0033-java-engine-rust-jni/): the engine is Rust over JNI, not a Java parser.
+- [0034](/docs/decisions/0034-java-interception-and-keys/): where to intercept, and how keys are checked.
+- [0035](/docs/decisions/0035-java-name-mapping-by-parts/): Java names are decided by their parts.
+- [0036](/docs/decisions/0036-java-coverage-proof/): the coverage proof.
+- [0037](/docs/decisions/0037-java-repo-governance/): how the repository is run.
+- [0038](/docs/decisions/0038-java-agent-asm-weaver/): ASM instead of Byte Buddy.
 
 ## Read next
 
