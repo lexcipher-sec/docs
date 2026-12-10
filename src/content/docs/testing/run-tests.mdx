@@ -1,0 +1,86 @@
+---
+title: Running the tests yourself
+description: 'The commands CI runs, so a change can be checked before it is pushed.'
+sidebar:
+  order: 5
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Export the test anchor, run `cargo test`, then the integration script of the repository. Everything heavier (other OpenSSL lines, HSM tokens, Java versions, Kubernetes) runs in containers, and CI runs all of it on every pull request anyway.
+</DeebSays>
+
+<Aside type="caution" title="The test key is public">
+`tests/keys/TEST-ONLY-policy-signing.pem` is in the repository, so anyone can sign a policy with it. A build made with `LEXCIPHER_TRUST_ANCHORS=…/TEST-ONLY-anchors.hex` trusts anyone. Use such builds only for tests; release builds are checked to contain neither this anchor nor any test hook.
+</Aside>
+
+<Tabs>
+<TabItem label="lexcipher-openssl">
+
+Needs Linux, Rust 1.88 or later, and OpenSSL 3.5 or later with headers (`openssl-devel` or `libssl-dev`).
+
+```sh
+git clone https://github.com/lexcipher-sec/lexcipher-openssl && cd lexcipher-openssl
+export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex
+
+# lint and unit tests (the lint + unit tests job)
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --features lexcipher-provider/dev,lexcipher-guard/dev -- -D warnings
+cargo test --workspace --features lexcipher-provider/dev,lexcipher-guard/dev
+
+# integration against the local OpenSSL (the integration job)
+tests/all.sh                        # or: tests/all.sh fips
+tests/integration/guard.sh          # legacy APIs and bypasses, with and without the guard
+```
+
+Other OpenSSL lines and systems run in containers (podman, or `CONTAINER_RT=docker`):
+
+```sh
+tests/containers/run.sh el10        # EL10: default + fips backends, pkcs11, valgrind, apply
+tests/containers/run.sh 3.6         # Wolfi with OpenSSL 3.6 (also: 4.0)
+tests/containers/run.sh             # all three
+```
+
+Tokens, fuzzing and Kubernetes:
+
+```sh
+tests/integration/hsm.sh softhsm keys   # <softhsm|kryoptic|nss> [keys|tls|system|edge|rules|platform|all]
+cargo +nightly fuzz run policy_bin       # needs cargo-fuzz
+tests/k8s/run.sh                         # creates a kind cluster; needs docker, kind, kubectl
+```
+
+`tests/integration/apply.sh` and the `platform` HSM suite change the system configuration as root, and refuse to run outside a container.
+
+</TabItem>
+<TabItem label="lexcipher-java">
+
+Needs Rust, a JDK with Maven, podman or docker, and `lexcipherctl` on `PATH` (built from lexcipher-openssl at the ref pinned in `native/Cargo.toml`).
+
+```sh
+git clone https://github.com/lexcipher-sec/lexcipher-java && cd lexcipher-java
+export LEXCIPHER_TRUST_ANCHORS=$PWD/tests/keys/TEST-ONLY-anchors.hex   # dev builds only
+
+cargo test --workspace
+cargo build --features dev -p lexcipher-jni          # test policy path, audit on stderr
+mvn -f agent/pom.xml package                         # agent/target/lexcipher-agent.jar
+
+tests/java/run.sh                                    # Temurin 8 11 17 21 25 26
+tests/java/run.sh 21                                 # one version
+tools/build-musl.sh --features dev && FLAVOR=alpine tests/java/run.sh   # Alpine (musl)
+tests/keycloak/run.sh
+tools/inventory/run.sh                               # regenerates tests/inventory
+```
+
+`SUITE_OPTS=-Dsuite.network=true tests/java/run.sh` adds a real TLS handshake, as CI does. If Maven Central answers HTTP 429, `tools/mvn-package.sh` builds the jar with retries.
+
+</TabItem>
+</Tabs>
+
+## Before opening a pull request
+
+- **One logical change, with tests.** A change to what is enforced needs an integration test showing both the allowed and the refused case.
+- **Conventional Commits** for the pull request title (`feat(provider): …`, `fix(ctl): …`); pull requests are squash-merged.
+- **The algorithm registry is append-only.** `crates/lexcipher-format/registry/algorithms.tsv` indices are part of the `policy.bin` format; add lines with `tools/openssl-inventory.sh` and `tools/registry-sync.py`, never renumber or delete one.
+- **CI must be green.** Then ask for numbers if the change could be slower: `@bisbis bench`.

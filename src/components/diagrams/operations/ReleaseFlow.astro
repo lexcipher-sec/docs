@@ -1,0 +1,71 @@
+---
+/** How a release is made. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 420" xml:space="preserve" role="img" aria-label="Pushing a version tag starts the release workflow. Each architecture and distribution is built with the production trust anchor, checked to have no test hooks and no TEST-ONLY anchor, packaged, and installed on a clean system. The files get a SHA256SUMS file and a build provenance attestation, and are published as a GitHub pre-release whose notes are the CHANGELOG section; lexcipher-openssl also pushes a container image with an SBOM. On a pull request the same jobs run with the test anchor and publish nothing.">
+    <defs>
+      <filter id="rf-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="rf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="rf-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .rf-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .rf-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .rf-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .rf-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .rf-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#rf-rough)">
+      <rect class="rf-box" x="20" y="60" width="150" height="70" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="rf-box" x="210" y="50" width="220" height="90" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="rf-box" x="470" y="50" width="200" height="90" rx="10" style="fill:#FBE3E1;stroke:#B91C1C"></rect>
+      <rect class="rf-box" x="710" y="50" width="170" height="90" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="rf-box" x="920" y="50" width="160" height="90" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="rf-ln" d="M170 95 L206 95" marker-end="url(#rf-ah)"></path>
+      <path class="rf-ln" d="M430 95 L466 95" marker-end="url(#rf-ah)"></path>
+      <path class="rf-ln" d="M670 95 L706 95" marker-end="url(#rf-ah)"></path>
+      <path class="rf-ln" d="M880 95 L916 95" marker-end="url(#rf-ah)"></path>
+      <rect class="rf-box" x="800" y="230" width="280" height="80" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <path class="rf-ln" d="M1000 140 L1000 226" marker-end="url(#rf-ah)"></path>
+      <rect class="rf-box" x="400" y="230" width="330" height="80" rx="10" style="fill:#E3F4EC;stroke:#047857"></rect>
+      <path class="rf-ln" d="M800 270 L734 270" marker-end="url(#rf-ah)"></path>
+      <rect class="rf-box" x="20" y="230" width="300" height="80" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="rf-ln" d="M320 270 L396 270" marker-end="url(#rf-ah)"></path>
+      <path class="rf-ln" d="M320 140 C300 190 200 190 170 226" stroke-dasharray="6 5" marker-end="url(#rf-ah)"></path>
+    </g>
+
+    <text x="95" y="83" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">git tag</text>
+    <text x="95" y="101" class="rf-ts" text-anchor="middle">v0.3.1</text>
+    <text x="95" y="117" class="rf-ts" text-anchor="middle">v0.1.0-alpha.5</text>
+    <text x="320" y="75" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">build</text>
+    <text x="320" y="93" class="rf-ts" text-anchor="middle">per arch + distro</text>
+    <text x="320" y="109" class="rf-ts" text-anchor="middle">production anchor</text>
+    <text x="320" y="125" class="rf-ts" text-anchor="middle">(repository variable)</text>
+    <text x="570" y="75" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">release check</text>
+    <text x="570" y="93" class="rf-ts" text-anchor="middle">check-release-so.sh:</text>
+    <text x="570" y="109" class="rf-ts" text-anchor="middle">no test hooks, no</text>
+    <text x="570" y="125" class="rf-ts" text-anchor="middle">TEST-ONLY anchor</text>
+    <text x="795" y="83" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">package</text>
+    <text x="795" y="101" class="rf-ts" text-anchor="middle">rpm · deb · tar.gz</text>
+    <text x="795" y="117" class="rf-ts" text-anchor="middle">java: + apk, jar</text>
+    <text x="1000" y="83" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">install it</text>
+    <text x="1000" y="101" class="rf-ts" text-anchor="middle">on a clean</text>
+    <text x="1000" y="117" class="rf-ts" text-anchor="middle">system</text>
+    <text x="940" y="258" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">SHA256SUMS</text>
+    <text x="940" y="276" class="rf-ts" text-anchor="middle">+ build provenance</text>
+    <text x="940" y="292" class="rf-ts" text-anchor="middle">attestation</text>
+    <text x="565" y="258" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#047857">GitHub Release</text>
+    <text x="565" y="276" class="rf-ts" text-anchor="middle">pre-release while 0.x / -alpha</text>
+    <text x="565" y="292" class="rf-ts" text-anchor="middle">notes = CHANGELOG section</text>
+    <text x="170" y="258" class="rf-t" text-anchor="middle" font-weight="700" style="fill:#151515">ghcr.io image</text>
+    <text x="170" y="276" class="rf-ts" text-anchor="middle">lexcipher-openssl only</text>
+    <text x="170" y="292" class="rf-ts" text-anchor="middle">SBOM + provenance</text>
+    <text x="332" y="262" class="rf-lbl" text-anchor="start">needs</text>
+    <text x="20" y="360" class="rf-ts" text-anchor="start">verify: sha256sum -c SHA256SUMS --ignore-missing</text>
+    <text x="20" y="380" class="rf-ts" text-anchor="start">        gh attestation verify &lt;file&gt; -R lexcipher-sec/&lt;repository&gt;</text>
+    <text x="20" y="406" class="rf-ts" text-anchor="start" style="fill:#B3261E">A pull request that touches packaging runs the same jobs as a dry run with the TEST-ONLY anchor; nothing is published.</text>
+  </svg>
+  <figcaption>The <code>release.yml</code> workflow of lexcipher-openssl and lexcipher-java. The production trust anchor (a public key) comes from a repository variable; the policy signing key is never in CI.</figcaption>
+</figure>

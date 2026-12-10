@@ -1,0 +1,76 @@
+---
+/** The Java coverage proof. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1000 440" xml:space="preserve" role="img" aria-label="Every service name of Temurin 8, 11, 17, 21, 25 and 26 and of Bouncy Castle 1.87 is written to tests/inventory. coverage.rs runs every name through the engine. A name that maps to the registry is decided by the policy. A name that does not map must be listed in unmapped.txt with a reason; it then follows the policy default. Otherwise the test fails. Every week CI regenerates the inventory, and an unreviewed new name fails the build.">
+    <defs>
+      <filter id="cv-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="cv-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="cv-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .cv-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .cv-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .cv-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .cv-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .cv-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#cv-rough)">
+      <rect class="cv-box" x="20" y="60" width="220" height="56" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="cv-box" x="20" y="140" width="220" height="56" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="cv-box" d="M300 56 L508 56 L530 78 L530 200 L300 200 Z" style="fill:#FFEDD5"></path>
+      <path class="cv-ln" d="M508 56 L508 78 L530 78"></path>
+      <path class="cv-ln" d="M240 88 C268 88 270 110 298 112" marker-end="url(#cv-ah)"></path>
+      <path class="cv-ln" d="M240 168 C268 168 270 146 298 146" marker-end="url(#cv-ah)"></path>
+      <rect class="cv-box" x="600" y="92" width="200" height="70" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="cv-ln" d="M530 127 C560 127 570 127 598 127" marker-end="url(#cv-ah)"></path>
+      <path class="cv-box" d="M616 250 L700 202 L784 250 L700 298 Z" style="fill:#FEF3C7"></path>
+      <path class="cv-ln" d="M700 162 L700 200" marker-end="url(#cv-ah)"></path>
+      <rect class="cv-box" x="830" y="224" width="150" height="52" rx="10" style="fill:#E3F4EC;stroke:#047857"></rect>
+      <path class="cv-ln" d="M784 250 L826 250" style="stroke:#047857" marker-end="url(#cv-ah)"></path>
+      <path class="cv-box" d="M596 372 L700 322 L804 372 L700 422 Z" style="fill:#FEF3C7"></path>
+      <path class="cv-ln" d="M700 298 L700 322" marker-end="url(#cv-ah)"></path>
+      <rect class="cv-box" x="830" y="346" width="150" height="52" rx="10" style="fill:#FEF3C7;stroke:#B45309"></rect>
+      <path class="cv-ln" d="M804 372 L826 372" style="stroke:#B45309" marker-end="url(#cv-ah)"></path>
+      <rect class="cv-box" x="430" y="346" width="150" height="52" rx="10" style="fill:#FBE3E1;stroke:#B91C1C"></rect>
+      <path class="cv-ln" d="M596 372 L584 372" style="stroke:#B91C1C" marker-end="url(#cv-ah)"></path>
+    </g>
+
+    <text x="130" y="84" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#151515">Temurin JDKs</text>
+    <text x="130" y="102" class="cv-ts" text-anchor="middle">8 · 11 · 17 · 21 · 25 · 26</text>
+    <text x="130" y="164" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#151515">Bouncy Castle 1.87</text>
+    <text x="130" y="182" class="cv-ts" text-anchor="middle">JCA + lightweight API</text>
+    <text x="415" y="84" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#151515">tests/inventory/</text>
+    <text x="415" y="102" class="cv-ts" text-anchor="middle">jca.tsv · bcprim.tsv</text>
+    <text x="415" y="118" class="cv-ts" text-anchor="middle">bccheck.tsv</text>
+    <text x="415" y="134" class="cv-ts" text-anchor="middle"></text>
+    <text x="415" y="150" class="cv-ts" text-anchor="middle">≈ 1,900 JCA names</text>
+    <text x="415" y="166" class="cv-ts" text-anchor="middle">162 BC primitives</text>
+    <text x="415" y="182" class="cv-ts" text-anchor="middle">178 BC constraint reports</text>
+    <text x="700" y="115" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#151515">coverage.rs</text>
+    <text x="700" y="133" class="cv-ts" text-anchor="middle">every name through</text>
+    <text x="700" y="149" class="cv-ts" text-anchor="middle">the engine</text>
+    <text x="700" y="246" class="cv-ts" text-anchor="middle">maps to the</text>
+    <text x="700" y="262" class="cv-ts" text-anchor="middle">registry?</text>
+    <text x="905" y="246" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#047857">policy decides</text>
+    <text x="905" y="264" class="cv-ts" text-anchor="middle">allow/audit/deny</text>
+    <text x="796" y="242" class="cv-lbl" text-anchor="start">yes</text>
+    <text x="700" y="368" class="cv-ts" text-anchor="middle">in unmapped.txt</text>
+    <text x="700" y="384" class="cv-ts" text-anchor="middle">with a reason?</text>
+    <text x="708" y="316" class="cv-lbl" text-anchor="start">no</text>
+    <text x="905" y="368" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#B45309">policy default</text>
+    <text x="905" y="386" class="cv-ts" text-anchor="middle">GOST, Skein, …</text>
+    <text x="806" y="362" class="cv-lbl" text-anchor="start">yes</text>
+    <text x="505" y="368" class="cv-t" text-anchor="middle" font-weight="700" style="fill:#B91C1C">test fails</text>
+    <text x="505" y="386" class="cv-ts" text-anchor="middle">name unreviewed</text>
+    <text x="584" y="362" class="cv-lbl" text-anchor="start">no</text>
+    <text x="20" y="262" class="cv-ts" text-anchor="start">Every week, CI regenerates</text>
+    <text x="20" y="280" class="cv-ts" text-anchor="start">the inventory from the JDKs</text>
+    <text x="20" y="298" class="cv-ts" text-anchor="start">and Bouncy Castle: a new</text>
+    <text x="20" y="316" class="cv-ts" text-anchor="start">name that nobody reviewed</text>
+    <text x="20" y="334" class="cv-ts" text-anchor="start">fails the build.</text>
+  </svg>
+  <figcaption>How lexcipher-java shows that no Java or Bouncy Castle algorithm name slips past the engine (<code>native/tests/coverage.rs</code>, <code>tests/inventory/</code>). A second test, <code>composition.rs</code>, checks that every part of a name can deny it on its own.</figcaption>
+</figure>

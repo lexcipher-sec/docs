@@ -1,0 +1,121 @@
+---
+title: Reading a bisbis report
+description: 'A real bisbis report from a lexcipher-java pull request, table by table.'
+sidebar:
+  order: 4
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+
+<DeebSays title="In short">
+Read **PR vs main** first: it says whether this pull request changed anything. **PR vs default** says what lexcipher costs compared with no lexcipher at all. Trust a 🐢 or a 🚀; a big percentage without a mark is usually noise.
+</DeebSays>
+
+Every number on this page is copied from two bisbis reports on lexcipher-java, both from `@bisbis all rounds=5`:
+
+- [pull request #55](https://github.com/lexcipher-sec/lexcipher-java/pull/55#issuecomment-7569405094), which made repeated `getInstance` and `init` calls cheaper;
+- [pull request #56](https://github.com/lexcipher-sec/lexcipher-java/pull/56#issuecomment-7570982071), which made the agent install faster.
+
+## The summary
+
+The report opens with one line per suite. This is #56's:
+
+| | Suite | Result |
+|---|---|---|
+| ✅ | Tests | 2782 passed, 0 failed in 5 scripts |
+| ✅ | CPU: loops and hangs | 2 passed, 0 failed in 2 scripts |
+| ✅ | Memory leaks | 7 passed, 0 failed in 2 scripts |
+| ✅ | Resource use (JVM) | nothing more costly than main by more than 10 %; faster: 2 |
+| ✅ | Benchmarks (JCA operations (strict-dh3072 policy)) | nothing slower than main by more than 10 % |
+| ✅ | Resource use (JVM start-up by Java version, counted) | nothing more costly than main by more than 10 %; faster: 15 |
+| ✅ | Resource use (JVM start-up by Java version) | nothing more costly than main by more than 10 %; faster: 2 |
+| 🔥 | Flamegraphs | 2 graphs below |
+
+Above it, the first line names the commits: the pull request's head (`2120cc2`) against `main` (`f507b68`), with a link to the run log.
+
+## The columns
+
+Every comparison table has the same columns:
+
+| Column | Meaning |
+|---|---|
+| `default` | the result with no lexcipher at all |
+| `main` | the result with lexcipher from the base branch |
+| `pr` | the result with lexcipher from this pull request |
+| **PR vs main** | how much this pull request changed the result |
+| **PR vs default** | what lexcipher, as of this pull request, costs |
+| first column | 🐢 or 🚀 when the change against `main` is more than 10 % **and** more than the spread between rounds |
+
+Speed tables are in operations per second (higher is better). Resource tables are in ms, MB or counts (lower is better).
+
+## A speed table
+
+Three rows from #55's JCA benchmark (median of 5 rounds, 1 s each, ops/s):
+
+| | Operation | `default` | `main` | `pr` | PR vs main | PR vs default |
+|---|---|---:|---:|---:|---:|---:|
+| 🚀 | MessageDigest.getInstance SHA-256 | 19,457,199 | 9,013,560 | 16,003,338 | +77.5 % | -17.8 % |
+| 🚀 | Mac.init HmacSHA256 | 17,870,090 | 13,592,113 | 16,978,445 | +24.9 % | -5.0 % |
+| 🚀 | SecureRandom.getInstance DRBG | 8,677,416 | 6,548,485 | 7,913,022 | +20.8 % | -8.8 % |
+
+How to read the first row:
+
+- **PR vs main, +77.5 %.** The pull request almost doubled the rate of `MessageDigest.getInstance`. It got the 🚀.
+- **PR vs default, -17.8 %.** With the pull request, the agent still costs about a sixth of the rate of a bare `getInstance` call, which takes about 50 ns without lexcipher.
+
+The rows that matter most for an application, the work itself, barely move. From #56:
+
+| | Operation | `default` | `main` | `pr` | PR vs main | PR vs default |
+|---|---|---:|---:|---:|---:|---:|
+|  | MessageDigest SHA-256 16 KiB | 133,400 | 133,094 | 132,923 | -0.1 % | -0.4 % |
+|  | Cipher AES-256-GCM init + 16 KiB | 566,213 | 546,085 | 550,447 | +0.8 % | -2.8 % |
+|  | Signature ECDSA P-384 sign | 1,422 | 1,413 | 1,379 | -2.5 % | -3.0 % |
+
+The agent decides when an algorithm is chosen and keyed, not on every byte, so hashing 16 KiB costs the same with or without it.
+
+## A resource table
+
+From #56, the JVM's start-up (median of 5 rounds, lower is better):
+
+| | Operation | `default` | `main` | `pr` | PR vs main | PR vs default |
+|---|---|---:|---:|---:|---:|---:|
+| 🚀 | JVM start + one SHA-256: wall ms | 55.65 | 163 | 133 | -18.4 % | +139.6 % |
+| 🚀 | JVM start + one SHA-256: CPU ms | 73.66 | 316 | 236 | -25.1 % | +220.8 % |
+|  | JVM start + 6000 classes: wall ms | 345 | 523 | 490 | -6.2 % | +42.2 % |
+|  | every JCA operation x 2000: wall ms | 13,903 | 14,141 | 14,090 | -0.4 % | +1.3 % |
+
+- On a tiny program, the agent more than doubles start-up time: almost all of the program *is* start-up.
+- On a program that loads 6000 classes, the share is smaller (+42 %), and on a program that does real work it is close to nothing (+1.3 % for 2000 rounds of every JCA operation).
+- The pull request took 30 ms (18 %) off the small start-up.
+
+## Counted start-up, per Java version
+
+Wall time is noisy. Counts are not, so bisbis also counts. Java 21 rows from #56 (median of 3 rounds):
+
+| | Operation | `default` | `main` | `pr` | PR vs main | PR vs default |
+|---|---|---:|---:|---:|---:|---:|
+|  | Java 21: start + one SHA-256: classes loaded | 635 | 1,250 | 1,186 | -5.1 % | +86.8 % |
+| 🚀 | Java 21: start + one SHA-256: JIT compilations | 103 | 728 | 564 | -22.5 % | +447.6 % |
+| 🚀 | Java 21: start + one SHA-256: agent install ms | refused / n/a | 63.00 | 29.00 | -54.0 % | — |
+
+- `agent install ms` is the time the agent reports for its own install. It has no `default` value: there is no agent there.
+- Fewer JIT compilations means less compilation work during start-up.
+
+## Why a big number can have no mark
+
+From the same report, Java 8:
+
+| | Operation | `default` | `main` | `pr` | PR vs main | PR vs default |
+|---|---|---:|---:|---:|---:|---:|
+|  | Java 8: start + 6000 classes: wall ms | 269 | 492 | 572 | +16.3 % | +113.1 % |
+
++16.3 % is more than 10 %, yet there is no 🐢. The rounds of this measurement were spread more widely than 16.3 %, so the difference is within the noise. The counted table of the same run agrees: for the same program on Java 8, classes loaded stayed flat (7,342 → 7,336), JIT compilations rose only 4.3 %, and the agent's install time fell from 38 to 31 ms. When wall time and counts disagree, rerun with more rounds (`@bisbis bench rounds=9`) before acting.
+
+## Flamegraphs
+
+`flame` adds two graphs for lexcipher-java: the same mix of JCA operations with no agent and with the pull request's agent. Each comes with the hottest functions and the share of CPU time in stacks that pass through lexcipher. In #56 that share was **0.4 %**; the hottest functions were the P-384 and Montgomery arithmetic of the JDK's own cryptography.
+
+## Also in the report
+
+- **Tests**, **CPU** and **Memory leaks** tables list every script with passed, failed and skipped counts, wall and CPU time, CPU ÷ wall and peak RSS. A script stopped by the watchdog shows 🔁, ⏸️ or ⏱️ and the stacks of where it was stuck.
+- Each comparison table has two Mermaid charts in a collapsed section: the pull request as a percentage of `default` and as a percentage of `main`.

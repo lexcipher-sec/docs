@@ -1,0 +1,53 @@
+---
+title: Status
+description: 'Where lexcipher stands: the current releases, what is on main and not yet released, and the known limitations.'
+sidebar:
+  order: 6
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Both enforcers work and are tested on every change, but they are pre-release. Pilot them in `audit` mode, read the known limitations below, and expect the policy format to change before 1.0.
+</DeebSays>
+
+<Aside type="caution" title="Pre-release">
+Until 1.0, the `policy.bin` format, the YAML schema and the command-line tools may change in a minor release. Only the latest release is supported.
+</Aside>
+
+## Current releases
+
+| Component | Latest release | Date |
+|---|---|---|
+| lexcipher-openssl | [v0.3.1](https://github.com/lexcipher-sec/lexcipher-openssl/releases/tag/v0.3.1) | 2026-12-09 |
+| lexcipher-java | [v0.1.0-alpha.5](https://github.com/lexcipher-sec/lexcipher-java/releases/tag/v0.1.0-alpha.5) | 2026-12-09 |
+
+The changelogs' *Unreleased* sections list what is on `main` and will be in the next release:
+
+- **lexcipher-openssl:** PKCS#11 token keys under the policy (a second load, `lexcipher-pkcs11`, wraps pkcs11-provider, so key size, padding, digest and curve rules apply to keys that never leave the token), `lexcipherctl gen` / `apply --pkcs11`, and lower per-operation overhead that no longer grows with the number of threads.
+- **lexcipher-java:** an agent that installs faster and makes repeated `getInstance` and `init` calls cheaper, and fails closed when a hooked JDK class cannot be changed.
+
+## Known limitations
+
+### lexcipher-openssl
+
+- **TLS cipher-suite lists** are enforced by the generated libssl configuration, not by the provider. An application that sets its own list can still pick any suite whose algorithms the policy allows. Algorithm-level denials (MD5, SHA-1 signatures, RSA-1024) cannot be bypassed this way.
+- **The guard cannot reach** statically linked OpenSSL copies, programs with their own crypto code, or code that deliberately unhooks it. `dlvsym` lookups are not interposed.
+- **Low-level key setup** (`AES_set_encrypt_key`, …) only knows the cipher family and key size, not the mode: it is allowed when any mode of that family and size is allowed.
+- **Certificate chains** verified by `CMS_verify`, `PKCS7_verify` or `OCSP_basic_verify` inside libcrypto are not checked by the guard's `x509.chain_signature` rule.
+
+### lexcipher-java
+
+- **Cryptography outside Java code** (native code the application loads through JNI) is the OpenSSL provider's job, not the agent's.
+- **Parameters without a rule** in the policy format stay out of reach in both Java and OpenSSL: GCM tag and IV length, the RSA-OAEP digest, and standalone (non-TLS) DH key size. Outside TLS, DH is allowed or denied as a whole.
+- **Algorithms OpenSSL does not have** (GOST, Skein, Falcon, …) cannot be named in a policy; they follow the default.
+- **Known issues listed in the [0.1.0-alpha.5 changelog](https://github.com/lexcipher-sec/lexcipher-java/blob/main/CHANGELOG.md)**, from the hardening review: the TLS audit report misses handshakes that Java 11+ starts implicitly; a PBE `Cipher.init` without parameters uses the JDK's default 4096 iterations, which is not checked; the `RSASSA-PSS` bookkeeping takes a lock on every `Signature` call once a PSS signature has been seen.
+- **Java 8** is tested on current Temurin 8u; older 8u builds are not.
+- On Java 9 and later, the JVM prints one harmless line saying class-data sharing is limited to boot classes, because the agent appends to the boot class path.
+
+## Where to follow progress
+
+- The changelogs of [lexcipher-openssl](https://github.com/lexcipher-sec/lexcipher-openssl/blob/main/CHANGELOG.md) and [lexcipher-java](https://github.com/lexcipher-sec/lexcipher-java/blob/main/CHANGELOG.md).
+- The issues and pull requests of each repository; bisbis reports on pull requests show the measured effect of each performance change.
+- The [decision records](/docs/decisions/) for why things are the way they are.

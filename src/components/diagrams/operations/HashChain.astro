@@ -1,0 +1,48 @@
+---
+/** The hash chain of the audit log. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 340" xml:space="preserve" role="img" aria-label="Three records of the audit log. Each record holds seq, prev, the event and hash. The first prev is 96 zeros. Each hash is SHA-384 of prev, a newline, and the record without its hash; the next record&#x27;s prev is that hash. Changing or deleting any record breaks every later link, and lexcipher-auditd verify reports it.">
+    <defs>
+      <filter id="hc-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="hc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="hc-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .hc-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .hc-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .hc-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .hc-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .hc-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#hc-rough)">
+      <rect class="hc-box" x="20" y="40" width="330" height="150" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="hc-ln" d="M120 180 Q120 216 160 216 L350 216 Q382 216 382 184 L382 112 Q382 92 396 92" style="stroke:#B3261E" marker-end="url(#hc-ahr)"></path>
+      <rect class="hc-box" x="380" y="40" width="330" height="150" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="hc-ln" d="M480 180 Q480 216 520 216 L710 216 Q742 216 742 184 L742 112 Q742 92 756 92" style="stroke:#B3261E" marker-end="url(#hc-ahr)"></path>
+      <rect class="hc-box" x="740" y="40" width="330" height="150" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+    </g>
+
+    <text x="36" y="70" class="hc-ts" text-anchor="start">"seq": 0</text>
+    <text x="36" y="96" class="hc-ts" text-anchor="start">"prev": "000…000 (genesis)"</text>
+    <text x="36" y="122" class="hc-ts" text-anchor="start">"event": {"v":1,</text>
+    <text x="36" y="140" class="hc-ts" text-anchor="start">   "decision":"loaded", …}</text>
+    <text x="36" y="170" class="hc-ts" text-anchor="start" font-weight="700" style="fill:#B3261E">"hash": "h0"</text>
+    <text x="396" y="70" class="hc-ts" text-anchor="start">"seq": 1</text>
+    <text x="396" y="96" class="hc-ts" text-anchor="start">"prev": "h0"</text>
+    <text x="396" y="122" class="hc-ts" text-anchor="start">"event": {"v":1,</text>
+    <text x="396" y="140" class="hc-ts" text-anchor="start">   "decision":"audit_use", …}</text>
+    <text x="396" y="170" class="hc-ts" text-anchor="start" font-weight="700" style="fill:#B3261E">"hash": "h1"</text>
+    <text x="756" y="70" class="hc-ts" text-anchor="start">"seq": 2</text>
+    <text x="756" y="96" class="hc-ts" text-anchor="start">"prev": "h1"</text>
+    <text x="756" y="122" class="hc-ts" text-anchor="start">"event": {"v":1,</text>
+    <text x="756" y="140" class="hc-ts" text-anchor="start">   "decision":"enforce_deny", …}</text>
+    <text x="756" y="170" class="hc-ts" text-anchor="start" font-weight="700" style="fill:#B3261E">"hash": "h2"</text>
+    <text x="20" y="262" class="hc-ts" text-anchor="start">hash = SHA-384( prev ‖ "\n" ‖ the record without "hash" )     first prev = 96 zeros</text>
+    <text x="20" y="294" class="hc-ts" text-anchor="start">Change or delete one record: its hash, and every later "prev", no longer match.</text>
+    <text x="20" y="318" class="hc-ts" text-anchor="start">$ lexcipher-auditd verify /var/log/lexcipher/audit.log   → file:line of the first broken record</text>
+  </svg>
+  <figcaption>Tamper evidence, not secrecy: the log is not encrypted or signed, but any change to a past record is detected by <code>lexcipher-auditd verify</code>. Values <code>h0</code>, <code>h1</code>, <code>h2</code> stand for the 96-hex-digit hashes.</figcaption>
+</figure>

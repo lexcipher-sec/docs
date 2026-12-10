@@ -1,0 +1,83 @@
+---
+title: Monitoring
+description: 'The Prometheus counters, journald, and the status commands that show whether lexcipher is active and what it refuses.'
+sidebar:
+  order: 2
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Scrape `lexcipher.prom` with node_exporter. Alert on `init_failed` (a process with no cryptography), on `enforce_deny` (something was refused), and on `pid_mismatch` (a process lying about who it is). Use `loaded` to see where lexcipher is active, and the status commands on the host itself.
+</DeebSays>
+
+## Metrics
+
+With `--metrics`, `lexcipher-auditd` writes a Prometheus text file for node_exporter's textfile collector. The packaged unit writes `/var/lib/node_exporter/textfile/lexcipher.prom`.
+
+| Metric | Type | Labels | Counts |
+|---|---|---|---|
+| `lexcipher_events_total` | counter | `profile`, `decision`, `op`, `alg` | audit events received |
+| `lexcipher_events_malformed_total` | counter | | datagrams on the socket that were not lexcipher events |
+| `lexcipher_events_pid_mismatch_total` | counter | | events whose claimed pid differs from the kernel-verified sender |
+
+Counters start at zero when the collector starts, and the file is rewritten atomically, so a scrape never reads half a file.
+
+The events counted are those that reached the collector *after* deduplication and the rate limit in each process. A count of 1 can stand for many calls: read it as "this happened", not "this happened once".
+
+### Example alerts
+
+```yaml
+groups:
+  - name: lexcipher
+    rules:
+      - alert: LexcipherPolicyNotLoaded
+        # a process started without a valid policy: its cryptography is refused
+        expr: increase(lexcipher_events_total{decision="init_failed"}[10m]) > 0
+      - alert: LexcipherDenied
+        # an enforce rule refused a call; who and what is in the journal
+        expr: sum by (profile, op, alg) (increase(lexcipher_events_total{decision="enforce_deny"}[10m])) > 0
+      - alert: LexcipherPidMismatch
+        # an event claimed another process's pid
+        expr: increase(lexcipher_events_pid_mismatch_total[10m]) > 0
+```
+
+To prepare a rule for `enforce`, look at what still uses it in `audit` mode:
+
+```promql
+sum by (op, alg) (increase(lexcipher_events_total{decision=~"audit_use|audit_pass"}[7d]))
+```
+
+<Aside type="tip">
+`init_failed` events carry no profile, so their counter has `profile=""`, `op="load"` and `alg="policy"`.
+</Aside>
+
+## The journal
+
+Every event is also one JSON line on the collector's stdout. Under systemd that is the journal:
+
+```sh
+journalctl -u lexcipher-auditd -o cat | grep '"decision":"enforce_deny"'
+journalctl -u lexcipher-auditd -o cat | grep '"decision":"loaded"'      # where lexcipher is active
+```
+
+The journal line has the fields the [collector adds](/docs/operations/audit-events/#lexcipher-auditd): `peer_pid`, `peer_uid`, `recv_ms`, and `pid_mismatch` when it applies. `exe` names the program.
+
+## `loaded`: is lexcipher active there?
+
+Every process that loads the policy sends one `loaded` event, the Java agent included (`op` `java-init`). Together with `exe`, it answers "which programs run under the policy?". A program that uses cryptography and never sends `loaded` either does not use the system OpenSSL (a static build, its own crypto library) or does not have the agent: that is where to look.
+
+Start the collector before other services, as the packaged unit does (`Before=sysinit.target`), or their `loaded` events are dropped.
+
+## Status on the host
+
+```sh
+lexcipherctl status            # installed policy: profile, epoch, format
+lexcipherctl guard status      # guard: enabled / disabled
+lexcipher-java status          # the policy as the Java agent sees it, and its Layer 1 settings
+lexcipher-java check Cipher DESede/CBC/PKCS5Padding
+# deny: DESede/CBC/PKCS5Padding denied by policy (table)
+```
+
+`lexcipherctl status` also warns when the installed `policy.bin` uses an older format version than the tool, and tells you to upgrade it with `lexcipherctl apply`.

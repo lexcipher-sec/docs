@@ -1,9 +1,34 @@
 ---
 title: Operations
-description: 'Running lexcipher in production: audit events, releases, and answers to common questions.'
+description: 'Running lexcipher in production: audit events, monitoring, releases, security, and answers to common questions.'
 sidebar:
   order: 0
   label: Overview
 ---
 
-Running lexcipher in production: audit events, releases, and answers to common questions.
+import DeebSays from '../../../components/DeebSays.astro';
+import { LinkCard, CardGrid, Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Roll out in `audit` mode, collect the events with `lexcipher-auditd`, watch the counters, and switch a rule to `enforce` when nothing you need still uses what it forbids. Install only signed releases, and verify what you download.
+</DeebSays>
+
+<Aside type="caution" title="Pre-release">
+lexcipher-openssl is at 0.x and lexcipher-java at 0.1.0-alpha. Until 1.0, the `policy.bin` format, the YAML schema and the command-line tools may change in minor releases. Read the changelog before every upgrade.
+</Aside>
+
+## A rollout in four steps
+
+1. **Install** the enforcers and the collector (`lexcipher-auditd`, a systemd unit in the lexcipher-openssl packages).
+2. **Apply a policy with its rules in `audit` mode.** Every call still works; every weak one is reported.
+3. **Read the events.** They show what each program really uses. In the Keycloak test, the stream showed MD5 and SHA-1 for Liquibase checksums, RSA-2048 realm keys and BLAKE2b for Argon2.
+4. **Move rules to `enforce`** one at a time, as the events show nothing still needs what a rule forbids. Keep watching `enforce_deny` and `init_failed`.
+
+<CardGrid>
+  <LinkCard title="Audit events" href="/docs/operations/audit-events/" description="The event format, the collector and the hash-chained log." />
+  <LinkCard title="Monitoring" href="/docs/operations/monitoring/" description="Metrics, alerts and status commands." />
+  <LinkCard title="Releases and upgrades" href="/docs/operations/releases/" description="Versions, packages, and verifying a download." />
+  <LinkCard title="Security" href="/docs/operations/security/" description="What lexcipher defends against, what it does not, and how to report a vulnerability." />
+  <LinkCard title="FAQ" href="/docs/operations/faq/" description="Short answers to common questions." />
+  <LinkCard title="Status" href="/docs/operations/status/" description="What works today and what is still open." />
+</CardGrid>

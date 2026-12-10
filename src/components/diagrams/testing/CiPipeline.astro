@@ -1,0 +1,93 @@
+---
+/** Every pull request: each repository's ci workflow fans out into jobs, and one ci-ok gate collects them. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 560" xml:space="preserve" role="img" aria-label="A pull request starts the ci workflow of each repository. lexcipher-openssl runs lint and unit tests, the release artifact check, the EL10 integration suites, the HSM matrix with three tokens, HSM and guard suites on Debian 13, container suites for OpenSSL 3.6, 4.0 and EL10, and a Kubernetes delivery test. lexcipher-java runs lint and tests, the algorithm inventory check, the vendored module check, integration on Temurin 8 to 26 with Keycloak and Spring Boot, and a Kubernetes delivery test. Each repository has a ci-ok job that fails if any job failed; only then can the pull request merge.">
+    <defs>
+      <filter id="ci-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ci-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="ci-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ci-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ci-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ci-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .ci-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .ci-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#ci-rough)">
+      <rect class="ci-box" x="20" y="245" width="150" height="70" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="56" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="56" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="112" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="112" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="168" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="168" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="224" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="224" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="334" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="334" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="390" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="390" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="230" y="446" width="250" height="46" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ci-box" x="495" y="446" width="250" height="46" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="ci-ln" d="M215 56 L215 270"></path>
+      <path class="ci-ln" d="M215 334 L215 492"></path>
+      <path class="ci-ln" d="M170 270 C195 270 195 163 213 163" marker-end="url(#ci-ah)"></path>
+      <path class="ci-ln" d="M170 290 C195 290 195 413 213 413" marker-end="url(#ci-ah)"></path>
+      <path class="ci-ln" d="M760 56 L760 270"></path>
+      <path class="ci-ln" d="M760 334 L760 492"></path>
+      <path class="ci-ln" d="M762 163 C790 163 790 163 818 163" marker-end="url(#ci-ah)"></path>
+      <path class="ci-ln" d="M762 413 C790 413 790 413 818 413" marker-end="url(#ci-ah)"></path>
+      <path class="ci-box" d="M818 163 L870 123 L922 163 L870 203 Z" style="fill:#FEF3C7"></path>
+      <path class="ci-box" d="M818 413 L870 373 L922 413 L870 453 Z" style="fill:#FEF3C7"></path>
+      <rect class="ci-box" x="960" y="258" width="120" height="56" rx="10" style="fill:#E3F4EC;stroke:#047857"></rect>
+      <path class="ci-ln" d="M922 163 C960 163 1000 200 1010 254" style="stroke:#047857" marker-end="url(#ci-ah)"></path>
+      <path class="ci-ln" d="M922 413 C960 413 1000 360 1010 318" style="stroke:#047857" marker-end="url(#ci-ah)"></path>
+    </g>
+
+    <text x="95" y="276" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">pull request</text>
+    <text x="95" y="294" class="ci-ts" text-anchor="middle">opened or pushed</text>
+    <text x="230" y="40" class="ci-lbl" text-anchor="start">LEXCIPHER-OPENSSL · ci.yml</text>
+    <text x="355" y="75" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">lint + unit tests</text>
+    <text x="355" y="93" class="ci-ts" text-anchor="middle">fmt · clippy · cargo test</text>
+    <text x="620" y="75" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">release artifact</text>
+    <text x="620" y="93" class="ci-ts" text-anchor="middle">no test hooks in .so</text>
+    <text x="355" y="131" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">integration</text>
+    <text x="355" y="149" class="ci-ts" text-anchor="middle">EL10 · OpenSSL 3.5</text>
+    <text x="620" y="131" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">hsm × 16</text>
+    <text x="620" y="149" class="ci-ts" text-anchor="middle">softhsm · kryoptic · nss</text>
+    <text x="355" y="187" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">hsm (debian13)</text>
+    <text x="355" y="205" class="ci-ts" text-anchor="middle">softhsm · nss</text>
+    <text x="620" y="187" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">guard (debian13)</text>
+    <text x="620" y="205" class="ci-ts" text-anchor="middle">legacy APIs, bypasses</text>
+    <text x="355" y="243" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">containers × 3</text>
+    <text x="355" y="261" class="ci-ts" text-anchor="middle">Wolfi 3.6 · 4.0 · el10</text>
+    <text x="620" y="243" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">k8s (kind)</text>
+    <text x="620" y="261" class="ci-ts" text-anchor="middle">policy.bin delivery</text>
+    <text x="230" y="318" class="ci-lbl" text-anchor="start">LEXCIPHER-JAVA · ci.yml</text>
+    <text x="355" y="353" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">lint + tests</text>
+    <text x="355" y="371" class="ci-ts" text-anchor="middle">cargo test · coverage</text>
+    <text x="620" y="353" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">inventory</text>
+    <text x="620" y="371" class="ci-ts" text-anchor="middle">JDKs + Bouncy Castle</text>
+    <text x="355" y="409" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">upstream</text>
+    <text x="355" y="427" class="ci-ts" text-anchor="middle">vendored = pinned ref</text>
+    <text x="620" y="409" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">integration</text>
+    <text x="620" y="427" class="ci-ts" text-anchor="middle">Temurin 8–26 · Alpine</text>
+    <text x="355" y="465" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">k8s (kind)</text>
+    <text x="355" y="483" class="ci-ts" text-anchor="middle">policy.bin delivery</text>
+    <text x="620" y="465" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#151515">…and inside</text>
+    <text x="620" y="483" class="ci-ts" text-anchor="middle">Keycloak · Spring Boot 3</text>
+    <text x="870" y="167" class="ci-ts" text-anchor="middle">ci-ok</text>
+    <text x="870" y="417" class="ci-ts" text-anchor="middle">ci-ok</text>
+    <text x="1020" y="282" class="ci-t" text-anchor="middle" font-weight="700" style="fill:#047857">merge</text>
+    <text x="1020" y="300" class="ci-ts" text-anchor="middle">squash</text>
+    <text x="870" y="220" class="ci-lbl" text-anchor="middle" style="fill:#B91C1C">any job failed</text>
+    <text x="870" y="236" class="ci-lbl" text-anchor="middle" style="fill:#B91C1C">→ no merge</text>
+    <text x="20" y="530" class="ci-ts" text-anchor="start">alongside: fuzz (when the parser or engine changes) · supply-chain (cargo-deny, dependency review)</text>
+    <text x="20" y="548" class="ci-ts" text-anchor="start">           pr-hygiene (conventional title, labels) · CodeQL (java repo) · OpenSSF Scorecard</text>
+  </svg>
+  <figcaption>Each repository's <code>ci.yml</code> runs on every pull request, push to <code>main</code> and merge queue. A last job, <code>ci-ok</code>, fails when any other job failed or was cancelled; it is the one check a merge waits for.</figcaption>
+</figure>

@@ -1,0 +1,77 @@
+---
+/** Where an audit event goes. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 430" xml:space="preserve" role="img" aria-label="The OpenSSL provider or guard, and the lexcipher-java native library, apply deduplication and a per-minute rate limit, then send each audit event as one datagram to /run/lexcipher/audit.sock without blocking. If nobody listens or the queue is full, the event is dropped and counted; cryptography never waits. lexcipher-auditd receives it with the kernel-verified sender pid and uid, prints a JSON line to stdout for journald, appends to a SHA-384 hash-chained log, and writes Prometheus metrics.">
+    <defs>
+      <filter id="ap-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="3"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ap-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="ap-ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#B3261E" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ap-t { font: 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ap-ts { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #374151; white-space: pre; }
+      .ap-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; letter-spacing: 0.04em; }
+      .ap-box { fill: #FFFFFF; stroke: #151515; stroke-width: 2.4; }
+      .ap-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#ap-rough)">
+      <rect class="ap-box" x="20" y="50" width="230" height="70" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ap-box" x="20" y="150" width="230" height="70" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <rect class="ap-box" x="300" y="76" width="210" height="120" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="ap-ln" d="M250 85 C275 85 275 110 298 112" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M250 185 C275 185 275 160 298 158" marker-end="url(#ap-ah)"></path>
+      <rect class="ap-box" x="560" y="100" width="230" height="70" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <path class="ap-ln" d="M510 136 L556 136" marker-end="url(#ap-ah)"></path>
+      <path class="ap-ln" d="M675 170 L675 222" style="stroke:#B91C1C" marker-end="url(#ap-ah)"></path>
+      <rect class="ap-box" x="560" y="226" width="230" height="70" rx="10" style="fill:#FBE3E1;stroke:#B91C1C"></rect>
+      <rect class="ap-box" x="850" y="50" width="230" height="90" rx="10" style="fill:#DBEAFE;stroke:#151515"></rect>
+      <path class="ap-ln" d="M790 120 C820 120 820 100 846 100" marker-end="url(#ap-ah)"></path>
+      <rect class="ap-box" x="870" y="196" width="210" height="56" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="ap-ln" d="M850 140 C850 224 852 224 866 224" marker-end="url(#ap-ah)"></path>
+      <rect class="ap-box" x="870" y="268" width="210" height="56" rx="10" style="fill:#FFEDD5;stroke:#151515"></rect>
+      <path class="ap-ln" d="M850 140 C850 296 852 296 866 296" marker-end="url(#ap-ah)"></path>
+      <rect class="ap-box" x="870" y="340" width="210" height="56" rx="10" style="fill:#FFFFFF;stroke:#151515"></rect>
+      <path class="ap-ln" d="M850 140 C850 368 852 368 866 368" marker-end="url(#ap-ah)"></path>
+    </g>
+
+    <text x="20" y="32" class="ap-lbl" text-anchor="start">IN EVERY PROCESS</text>
+    <text x="560" y="32" class="ap-lbl" text-anchor="start">ON THE HOST</text>
+    <text x="135" y="73" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">OpenSSL process</text>
+    <text x="135" y="91" class="ap-ts" text-anchor="middle">lexcipher provider</text>
+    <text x="135" y="107" class="ap-ts" text-anchor="middle">or guard</text>
+    <text x="135" y="173" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">JVM</text>
+    <text x="135" y="191" class="ap-ts" text-anchor="middle">lexcipher-java</text>
+    <text x="135" y="207" class="ap-ts" text-anchor="middle">native library</text>
+    <text x="405" y="100" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">dedup + limit</text>
+    <text x="405" y="118" class="ap-ts" text-anchor="middle">same event once per</text>
+    <text x="405" y="134" class="ap-ts" text-anchor="middle">dedup_window_sec</text>
+    <text x="405" y="150" class="ap-ts" text-anchor="middle">(default 300)</text>
+    <text x="405" y="166" class="ap-ts" text-anchor="middle">max_events_per_min</text>
+    <text x="405" y="182" class="ap-ts" text-anchor="middle">(default 600)</text>
+    <text x="675" y="123" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">audit.sock</text>
+    <text x="675" y="141" class="ap-ts" text-anchor="middle">/run/lexcipher/</text>
+    <text x="675" y="157" class="ap-ts" text-anchor="middle">datagram, non-blocking</text>
+    <text x="675" y="250" class="ap-ts" text-anchor="middle">no listener / queue full:</text>
+    <text x="675" y="266" class="ap-ts" text-anchor="middle">dropped and counted;</text>
+    <text x="675" y="282" class="ap-ts" text-anchor="middle">crypto never waits</text>
+    <text x="965" y="83" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">lexcipher-auditd</text>
+    <text x="965" y="101" class="ap-ts" text-anchor="middle">SO_PASSCRED: kernel-</text>
+    <text x="965" y="117" class="ap-ts" text-anchor="middle">verified pid and uid</text>
+    <text x="975" y="220" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">stdout</text>
+    <text x="975" y="238" class="ap-ts" text-anchor="middle">one JSON line → journald</text>
+    <text x="975" y="292" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">--log audit.log</text>
+    <text x="975" y="310" class="ap-ts" text-anchor="middle">SHA-384 hash chain</text>
+    <text x="975" y="364" class="ap-t" text-anchor="middle" font-weight="700" style="fill:#151515">--metrics *.prom</text>
+    <text x="975" y="382" class="ap-ts" text-anchor="middle">node_exporter textfile</text>
+    <text x="20" y="300" class="ap-ts" text-anchor="start">Events are JSON with "v":1. Decisions:</text>
+    <text x="20" y="320" class="ap-ts" text-anchor="start">  loaded       once per process</text>
+    <text x="20" y="338" class="ap-ts" text-anchor="start" style="fill:#B45309">  audit_use    an audit-mode algorithm was used</text>
+    <text x="20" y="356" class="ap-ts" text-anchor="start" style="fill:#B45309">  audit_pass   an audit-mode rule was violated</text>
+    <text x="20" y="374" class="ap-ts" text-anchor="start" style="fill:#B91C1C">  enforce_deny an enforce rule refused the call</text>
+    <text x="20" y="392" class="ap-ts" text-anchor="start" style="fill:#B91C1C">  init_failed  the policy did not load</text>
+  </svg>
+  <figcaption>The provider, the guard and the Java agent's native library share one audit module. The collector never talks back: a slow or stopped <code>lexcipher-auditd</code> means dropped events, never slower cryptography.</figcaption>
+</figure>

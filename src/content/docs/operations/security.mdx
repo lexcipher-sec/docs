@@ -1,0 +1,84 @@
+---
+title: Security
+description: 'What lexcipher protects, who it defends against, what it deliberately does not cover, and how to report a vulnerability.'
+sidebar:
+  order: 4
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+lexcipher is a policy control, not a sandbox. It stops honest code and third-party libraries from using weak cryptography, and it cannot be loosened by anyone without the signing key. It does not stop root, or code written on purpose to get around it.
+</DeebSays>
+
+## Reporting a vulnerability
+
+**Do not open a public issue.** Use GitHub's private vulnerability reporting on the repository concerned:
+
+- lexcipher-openssl: [Report a vulnerability](https://github.com/lexcipher-sec/lexcipher-openssl/security/advisories/new)
+- lexcipher-java: [Report a vulnerability](https://github.com/lexcipher-sec/lexcipher-java/security/advisories/new)
+
+Include the version (and for OpenSSL, the OpenSSL version and the `default` or `fips` backend), the policy or a minimal one, and the steps to reproduce. Reports are acknowledged within 3 working days, and a disclosure date is agreed with you. Fixed issues are published as GitHub security advisories and noted in the changelog. Only the latest release is supported.
+
+### What counts as a vulnerability
+
+Because lexcipher is a security control, any way around it is a vulnerability:
+
+- a denied algorithm, key size or parameter that an application can still use: through OpenSSL, through the JCA, through Bouncy Castle (also when shaded), or through any other path documented as covered;
+- a Java or Bouncy Castle algorithm name that maps to the wrong policy entry, or a part of a name (digest, cipher, KDF) that does not take part in the decision;
+- a policy that loads although it is unsigned, expired, rolled back or corrupted;
+- a failure mode where cryptography keeps working without a valid policy (fail-open);
+- a legacy OpenSSL API or a provider or configuration bypass that the guard is documented to cover but does not;
+- a memory-safety bug in the provider, the guard or the Java native library.
+
+## What it protects
+
+| Asset | Why it matters |
+|---|---|
+| The integrity of `policy.bin` | A loosened policy would silently allow MD5 or RSA-1024 everywhere |
+| The policy signing key | Whoever holds it decides what is allowed |
+| The availability of every process | The provider runs inside `sshd`, web servers and everything else that uses OpenSSL: a crash or a hang is an outage |
+| The audit trail | It is the evidence of what was used and refused |
+| The FIPS boundary of `fips.so` | lexcipher wraps the FIPS provider and never changes it |
+
+## Who it defends against
+
+| Who | In scope? |
+|---|---|
+| A developer using a weak default (RSA-2048, AES-128-CBC, MD5) | **Yes, the main target.** Reported in `audit` mode, refused in `enforce` mode |
+| A third-party library with legacy cryptography | **Yes** |
+| Someone who can change the policy's YAML but does not hold the signing key | **Yes.** Without the key there is no valid `policy.bin`; review the YAML and keep the key offline or in an HSM |
+| Someone replaying an older, looser, validly signed `policy.bin` | **Partly.** `lexcipherctl apply` installs only a higher epoch, and every policy expires (`not_after`) |
+| A non-root user trying to escape the policy for their own programs | **Partly.** They cannot change `policy.bin`. Without the guard, they can point `OPENSSL_CONF` or `OPENSSL_MODULES` elsewhere for their own processes; the guard closes those paths |
+| A developer who sets out to bypass it (static OpenSSL, another crypto library, unhooking the agent from inside the process) | **No.** Code review and software-composition scanning cover that |
+| root | **No.** root can replace the libraries, the configuration and the anchors |
+
+## How it defends
+
+| Threat | Control |
+|---|---|
+| A tampered `policy.bin` | An ECDSA P-384 signature, checked against anchors compiled into the provider and the agent. No valid signature, no cryptography |
+| A symlink or a swapped file at the policy path | `open(O_NOFOLLOW \| O_CLOEXEC)`, then `fstat` on the descriptor: owned by root, not group- or world-writable, a regular file, a bounded size |
+| Redirecting the policy path | Release builds read the policy only from `/etc/lexcipher/`; the path override exists only in test builds |
+| Replaying an older policy | A monotonic `epoch` (`apply` installs only a higher one) and a mandatory `not_after` |
+| A half-written policy during deployment | `apply` writes to a temporary name, `fsync`s and renames, and keeps the previous files for `rollback` |
+| A bad policy locking everyone out | `apply` runs a smoke test before installing; rules can run in `audit` mode first; `lexcipherctl rollback` restores the previous policy |
+| A panic in the provider crashing the host process | Every `extern "C"` entry point runs inside `catch_unwind` (`ffi_guard`): a panic becomes a failed operation, not an abort |
+| The provider blocking on I/O | Audit events are non-blocking datagrams; nothing waits for the collector |
+| Flooding the log | Per-process deduplication and a per-minute rate limit |
+| Memory corruption | Rust; every `unsafe` block needs a `// SAFETY:` comment (enforced by clippy); valgrind in CI; fuzzing of the policy parser and the Java engine |
+| A release with test hooks or the test key | `tools/check-release-so.sh` on every release build |
+
+## Known limits
+
+These are documented, not bugs.
+
+- **Static OpenSSL and other crypto stacks.** The provider and guard only reach programs that use the system's shared OpenSSL. A program with its own statically linked OpenSSL (some Python builds and wheels), BoringSSL, NSS, GnuTLS, Go's own crypto or raw system calls is out of reach. Use the `loaded` event to find programs that never report.
+- **Internal libcrypto callers.** The guard checks certificate chains in `X509_verify_cert`. `CMS_verify`, `PKCS7_verify` and `OCSP_basic_verify` call it from inside libcrypto and are not interposed.
+- **The Java agent sees cryptography in Java code.** Native code that the application loads through JNI is the OpenSSL provider's and guard's job.
+- **Deliberate removal from inside the process** (for example retransforming the hooked Java classes back) is out of scope.
+
+<Aside type="note">
+Both enforcers decide; neither implements cryptography. Every algorithm still runs in OpenSSL or in the JDK and Bouncy Castle.
+</Aside>

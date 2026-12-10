@@ -1,9 +1,44 @@
 ---
 title: Testing and performance
-description: 'How lexcipher is tested and how its overhead is measured.'
+description: 'How every change to lexcipher is tested, and how its cost is measured.'
 sidebar:
   order: 0
   label: Overview
 ---
 
-How lexcipher is tested and how its overhead is measured.
+import DeebSays from '../../../components/DeebSays.astro';
+import CiPipeline from '../../../components/diagrams/testing/CiPipeline.astro';
+import { LinkCard, CardGrid } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+lexcipher sits inside every process that uses cryptography, so a bug is an outage or a hole. Every pull request is built and tested in real containers, against real OpenSSL lines, real JDKs, real tokens and a real Kubernetes cluster. On request, the bisbis bot also measures what the change costs.
+</DeebSays>
+
+lexcipher is tested in two ways.
+
+1. **CI, on every pull request.** Each repository runs a `ci` workflow. Its last job, `ci-ok`, fails if any other job failed or was cancelled, so a pull request merges only when everything passed.
+2. **bisbis, when asked.** An organization member writes `@bisbis bench` (or `tests`, `cpu`, `leaks`, `flame`, `all`) on a pull request. The bot runs the suites and benchmarks the pull request against `main` and against no lexcipher at all, then answers on the pull request.
+
+<CiPipeline />
+
+## What a green pull request has shown
+
+| Question | Answered by |
+|---|---|
+| Does the code build without warnings and pass its unit tests? | `lint + unit tests`: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` |
+| Do real OpenSSL programs get the right answer under each example policy? | `integration` (EL10, OpenSSL 3.5) and `containers` (Wolfi with OpenSSL 3.6 and 4.0, and EL10 with the `fips` backend) |
+| Does a release build have test hooks or the test key in it? | `release artifact` (`tools/check-release-so.sh`) |
+| Do keys in a PKCS#11 token follow the same rules? | `hsm`: SoftHSM, Kryoptic and NSS, on EL10 and Debian 13 |
+| Can a program get around the provider? | `guard`: legacy APIs, `OSSL_PROVIDER_load("default")`, `OPENSSL_CONF`, `dlsym` |
+| Is a Java or Bouncy Castle algorithm name missing from the engine? | `inventory` and the coverage test |
+| Does the agent enforce on every Java version, and in real applications? | `integration`: Temurin 8 to 26, glibc and Alpine, Keycloak, Spring Boot 3 |
+| Which ways of mounting `policy.bin` in Kubernetes pass the loader's checks? | `k8s`: a kind cluster, non-root Pods |
+| Are the dependencies safe and allowed? | `supply-chain`: cargo-deny, dependency review |
+
+<CardGrid>
+  <LinkCard title="Test matrix" href="/docs/testing/test-matrix/" description="Every job, container, OpenSSL line and Java version." />
+  <LinkCard title="What the tests cover" href="/docs/testing/what-is-tested/" description="Unit, integration, fuzzing, and the Java coverage proof." />
+  <LinkCard title="bisbis, the test cat" href="/docs/testing/bisbis/" description="What it measures and how to ask it." />
+  <LinkCard title="Reading a bisbis report" href="/docs/testing/reading-bisbis/" description="Real tables from lexcipher-java pull requests, explained." />
+  <LinkCard title="Running the tests yourself" href="/docs/testing/run-tests/" description="The exact commands CI runs." />
+</CardGrid>
