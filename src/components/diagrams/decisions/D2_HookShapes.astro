@@ -26,30 +26,30 @@
     </g>
     <text x="40" y="52" class="d2h-t" font-weight="700">1  ENTER</text>
     <text x="40" y="74" class="d2h-lbl">at entry · e.g. Mac.init</text>
-    <text x="40" y="108" class="d2h-ts">public final void init(Key key) {</text>
+    <text x="40" y="108" class="d2h-ts">public final void init(Key key) &#123;</text>
     <text x="40" y="130" class="d2h-ts" style="fill:#B3261E">  Hooks.macInit(this, key);        // added</text>
     <text x="40" y="152" class="d2h-ts">  … original body …</text>
-    <text x="40" y="174" class="d2h-ts">}</text>
+    <text x="40" y="174" class="d2h-ts">&#125;</text>
 
     <text x="580" y="52" class="d2h-t" font-weight="700">2  EXIT</text>
     <text x="580" y="74" class="d2h-lbl">before each normal return · key-pair generators</text>
-    <text x="580" y="108" class="d2h-ts">public KeyPair generateKeyPair() {</text>
+    <text x="580" y="108" class="d2h-ts">public KeyPair generateKeyPair() &#123;</text>
     <text x="580" y="130" class="d2h-ts">  … original body …</text>
     <text x="580" y="152" class="d2h-ts" style="fill:#B3261E">  Hooks.keyPair(pair);             // added</text>
     <text x="580" y="174" class="d2h-ts">  return pair;</text>
-    <text x="580" y="196" class="d2h-ts">}</text>
+    <text x="580" y="196" class="d2h-ts">&#125;</text>
 
     <text x="40" y="272" class="d2h-t" font-weight="700">3  REWRITE</text>
     <text x="40" y="294" class="d2h-lbl">replace one argument · RSA upgrade</text>
-    <text x="40" y="328" class="d2h-ts">void initialize(int bits, SecureRandom r) {</text>
+    <text x="40" y="328" class="d2h-ts">void initialize(int bits, SecureRandom r) &#123;</text>
     <text x="40" y="350" class="d2h-ts" style="fill:#B3261E">  bits = Hooks.upgradeSize(this, bits); // added</text>
     <text x="40" y="372" class="d2h-ts">  … original body …</text>
-    <text x="40" y="394" class="d2h-ts">}</text>
+    <text x="40" y="394" class="d2h-ts">&#125;</text>
 
     <text x="580" y="272" class="d2h-t" font-weight="700">4  GUARD</text>
     <text x="580" y="294" class="d2h-lbl">every exit, exceptions too · BC ChaCha20Poly1305 only</text>
     <text x="580" y="328" class="d2h-ts" style="fill:#B3261E">  Hooks.enterChaChaPoly();         // added</text>
-    <text x="580" y="350" class="d2h-ts">  try { … original body … }</text>
+    <text x="580" y="350" class="d2h-ts">  try &#123; … original body … &#125;</text>
     <text x="580" y="372" class="d2h-ts" style="fill:#B3261E">  on every exit:</text>
     <text x="580" y="394" class="d2h-ts" style="fill:#B3261E">    Hooks.exitChaChaPoly();        // added</text>
     <text x="20" y="462" class="d2h-ts">no new members → loaded classes can be retransformed · hooked methods get 4 more stack slots</text>
