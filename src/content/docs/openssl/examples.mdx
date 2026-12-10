@@ -1,0 +1,150 @@
+---
+title: Examples
+description: 'What lexcipher does to real programs: the openssl command, TLS, Python and C, with the policies the test suites use.'
+sidebar:
+  order: 11
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Programs are not changed and not rebuilt. They call OpenSSL as usual; what the policy denies fails the way OpenSSL already reports a failure. Every example on this page is a case from the project's test suites.
+</DeebSays>
+
+<Aside type="note" title="Which policy">
+The command-line and TLS examples use a policy like `examples/strict.yaml` (deny by default, RSA ≥ 3072, no MD5). The Python and C examples use the guard suite's policy, `tests/integration/guard.yaml`: deny by default, RSA ≥ 3072, EC only P-384 and P-521 for key generation, DH ≥ 3072 bits, HMAC keys ≥ 32 bytes with digests of 256 bits or more, all `enforce`. To try them on a development build, see [Install: try it from source](/docs/openssl/install/#try-it-from-source).
+</Aside>
+
+## The openssl command
+
+```sh
+echo hi | openssl dgst -sha256                                   # allowed
+echo hi | openssl dgst -md5                                      # denied: MD5 is absent from the tables
+echo hi | openssl enc -des-ede3-cbc -pass pass:x -pbkdf2         # denied: 3DES is not allowed
+openssl list -cipher-algorithms | grep -i AES-256-GCM            # listed: allowed algorithms are visible
+
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048     # denied: rsa.keygen min_bits 3072
+openssl genpkey -algorithm RSA                                   # denied too: no bits means OpenSSL's 2048
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072     # allowed
+openssl genpkey -algorithm RSA-PSS -pkeyopt rsa_keygen_bits:2048 # denied
+
+openssl list -providers                                          # lexcipher and its guard, no default
+```
+
+A refused key generation prints OpenSSL's error with lexcipher's reason:
+
+```text
+… lexcipher: RSA keygen denied: KeyTooSmall (observed 2048, required 3072) [rule rsa.keygen, profile example-strict]
+```
+
+### Finite-field DH
+
+With a `dh` rule (for example `dh.keygen: { min_bits: 3072, mode: enforce }`):
+
+```sh
+openssl genpkey -algorithm DH -pkeyopt group:ffdhe2048                         # denied (dh.keygen)
+openssl genpkey -genparam -algorithm DH -pkeyopt dh_paramgen_prime_len:1024    # denied: parameters too
+openssl pkeyutl -derive -inkey dh2048.pem -peerkey peer2048.pub                # denied with ffdhe2048 keys (dh.keyexch)
+```
+
+The DH key size is checked when the key or the parameters are generated **and** at `derive`, so keys made elsewhere are covered too.
+
+## TLS
+
+Both ends go through lexcipher; nothing in the command changes:
+
+```sh
+openssl s_server -accept 4433 -key server.key -cert server.crt &
+echo Q | openssl s_client -connect 127.0.0.1:4433 -tls1_3 -brief
+```
+
+```text
+Protocol version: TLSv1.3
+```
+
+TLS groups and provider signature algorithms the policy does not list are never offered, and the generated configuration sets the minimum protocol and cipher suites. A certificate signed with RSA PKCS#1 v1.5 fails to be created under a policy whose `rsa.sign.paddings` is `[pss]`:
+
+```sh
+openssl req -x509 -new -key k3072.pem -subj /CN=lexcipher -days 1 -out cert.pem   # denied: padding not allowed
+```
+
+## Python
+
+Python's `hashlib` and `hmac` use OpenSSL when `_hashlib` is linked against the shared libcrypto. `hashlib` goes through providers; Python's HMAC goes through OpenSSL's legacy `HMAC_*` API, which the [guard](/docs/openssl/guard/) covers.
+
+```python
+import _hashlib, hmac
+
+_hashlib.new("sha256", b"x")                    # allowed
+_hashlib.new("md5", b"x")                       # raises: MD5 is not available (denied by the policy)
+
+hmac.new(b"k" * 32, b"m", "sha256").digest()    # allowed
+hmac.new(b"k" * 16, b"m", "sha256").digest()    # refused with the guard: hmac.min_key_len is 32
+```
+
+`ctypes` does not get around it either. With the guard, loading the `default` provider by hand returns `NULL`:
+
+```python
+import ctypes
+lib = ctypes.CDLL("libcrypto.so.3")
+lib.OSSL_PROVIDER_load.restype = ctypes.c_void_p
+assert lib.OSSL_PROVIDER_load(None, b"default") is None   # refused by lexcipher-guard
+```
+
+<Aside type="caution" title="Bundled OpenSSL">
+Python builds that link OpenSSL statically (python-build-standalone, some wheels) are out of the provider's and the guard's reach. Check with `ldd` on `_hashlib`'s file that it uses the system `libcrypto`.
+</Aside>
+
+## C
+
+Code that uses the EVP API needs nothing special; a denied fetch returns `NULL` and a denied operation returns failure:
+
+```c
+EVP_MD *md5 = EVP_MD_fetch(NULL, "MD5", NULL);   /* NULL: MD5 is not in the tables */
+EVP_MD *sha = EVP_MD_fetch(NULL, "SHA2-256", NULL);   /* works */
+```
+
+The legacy APIs, with the guard enabled (from `tests/integration/guard.c`, policy `guard.yaml`):
+
+<Tabs>
+<TabItem label="Digests and HMAC">
+```c
+MD5_Init(&m5)                                     /* 0: denied */
+SHA256_Init(&s256)                                /* 1: allowed */
+MD5((const unsigned char *)"x", 1, out)           /* NULL: denied */
+HMAC_Init_ex(h, key16, 16, EVP_sha256(), NULL)    /* 0: hmac.min_key_len 32 */
+HMAC_Init_ex(h, key32, 32, EVP_sha256(), NULL)    /* 1: allowed */
+HMAC_Init_ex(h, key32, 32, EVP_sha1(), NULL)      /* 0: SHA-1 denied */
+```
+</TabItem>
+<TabItem label="Keys">
+```c
+AES_set_encrypt_key(key16, 128, &ak)              /* < 0: AES-128 not allowed */
+AES_set_encrypt_key(key32, 256, &ak)              /* 0: allowed */
+RC4_set_key(…)                                    /* void: the process aborts */
+RSA_generate_key_ex(rsa, 2048, e, NULL)           /* 0: rsa.keygen min_bits 3072 */
+RSA_generate_key_ex(rsa, 3072, e, NULL)           /* 1: allowed */
+DH_generate_key(dh /* ffdhe2048 */)               /* 0: dh.keygen min_bits 3072 */
+DH_generate_parameters_ex(pg, 1024, DH_GENERATOR_2, NULL)   /* 0 */
+EC_KEY_generate_key(key /* P-256 */)              /* 0: ec.keygen curves P-384, P-521 */
+```
+</TabItem>
+<TabItem label="Bypasses">
+```c
+OSSL_PROVIDER_load(NULL, "default")               /* NULL: refused */
+OSSL_PROVIDER_load(NULL, "legacy")                /* NULL: refused */
+OSSL_PROVIDER_try_load(NULL, "default", 1)        /* NULL: refused */
+OSSL_PROVIDER_set_default_search_path(NULL, "/tmp")   /* 0: refused */
+
+OSSL_LIB_CTX *ctx = OSSL_LIB_CTX_new();
+EVP_MD_fetch(ctx, "MD5", NULL)                    /* NULL: the new context loads lexcipher */
+EVP_MD_fetch(ctx, "SHA2-256", NULL)               /* works, from lexcipher */
+
+void *h = dlopen("libcrypto.so.3", RTLD_NOW);
+dlsym(h, "MD5_Init")                              /* the guarded MD5_Init: returns 0 */
+```
+</TabItem>
+</Tabs>
+
+`OPENSSL_INIT_NO_LOAD_CONFIG` is ignored, and `getenv("OPENSSL_CONF")` returns the lexcipher configuration in every process.

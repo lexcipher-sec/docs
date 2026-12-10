@@ -1,0 +1,62 @@
+---
+/** Where everything lives: parent libctx (lexcipher + guard), inner libctx (backend + lexcipher-inner). */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 440" xml:space="preserve" role="img" aria-label="The application uses the process library context, where only lexcipher and the guard provider are active. lexcipher owns a private inner library context holding the real backend (default or fips) and lexcipher-inner, which serves a wrapped PBKDF2 to the backend's own PKCS#8 encoders. lexcipher hands the backend's provctx to OpenSSL, so pass-through calls go straight to the backend.">
+    <defs>
+      <filter id="ic-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="9"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ic-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+      <marker id="ic-ahg" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#047857" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ic-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ic-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .ic-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ic-box { stroke: #151515; stroke-width: 2.4; }
+      .ic-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#ic-rough)">
+      <rect class="ic-box" x="22" y="160" width="160" height="100" rx="10" style="fill:#FFFFFF"></rect>
+      <rect x="222" y="40" width="856" height="380" rx="14" fill="none" stroke="#151515" stroke-width="2" stroke-dasharray="8 6"></rect>
+      <rect class="ic-box" x="250" y="96" width="240" height="120" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="ic-box" x="250" y="270" width="240" height="100" rx="10" style="fill:#F1F5F9"></rect>
+      <rect x="540" y="80" width="514" height="316" rx="14" fill="#FBF8F1" stroke="#B3261E" stroke-width="2" stroke-dasharray="8 6"></rect>
+      <rect class="ic-box" x="566" y="120" width="210" height="100" rx="10" style="fill:#DBEAFE"></rect>
+      <rect class="ic-box" x="818" y="120" width="210" height="100" rx="10" style="fill:#E3F4EC"></rect>
+      <rect class="ic-box" x="566" y="286" width="210" height="86" rx="10" style="fill:#FFEDD5"></rect>
+      <path class="ic-ln" d="M182 200 C214 200 220 156 246 156" marker-end="url(#ic-ah)"></path>
+      <path class="ic-ln" d="M490 156 C524 156 534 170 562 170" marker-end="url(#ic-ah)"></path>
+      <path d="M776 316 C836 316 900 300 912 224" fill="none" stroke="#047857" stroke-width="2.2" marker-end="url(#ic-ahg)"></path>
+    </g>
+
+    <text x="102" y="198" class="ic-t" text-anchor="middle">application</text>
+    <text x="102" y="222" class="ic-ts" text-anchor="middle">EVP_* · SSL_*</text>
+    <text x="102" y="242" class="ic-ts" text-anchor="middle">X509_* · CLI</text>
+
+    <text x="240" y="64" class="ic-lbl">PROCESS LIBRARY CONTEXT (what the application sees)</text>
+    <text x="370" y="128" class="ic-t" text-anchor="middle">lexcipher</text>
+    <text x="370" y="152" class="ic-ts" text-anchor="middle">filtered tables</text>
+    <text x="370" y="172" class="ic-ts" text-anchor="middle">provider=lexcipher</text>
+    <text x="370" y="192" class="ic-ts" text-anchor="middle">TLS caps filtered</text>
+    <text x="370" y="302" class="ic-t" text-anchor="middle">lexcipher_guard</text>
+    <text x="370" y="326" class="ic-ts" text-anchor="middle">identity = null</text>
+    <text x="370" y="346" class="ic-ts" text-anchor="middle">(base with fips)</text>
+
+    <text x="556" y="104" class="ic-lbl" style="fill:#B3261E">INNER LIBRARY CONTEXT (private to lexcipher)</text>
+    <text x="671" y="152" class="ic-t" text-anchor="middle">default | fips</text>
+    <text x="671" y="176" class="ic-ts" text-anchor="middle">the real backend</text>
+    <text x="671" y="196" class="ic-ts" text-anchor="middle">all real crypto</text>
+    <text x="923" y="152" class="ic-t" text-anchor="middle">lexcipher-inner</text>
+    <text x="923" y="176" class="ic-ts" text-anchor="middle">builtin provider</text>
+    <text x="923" y="196" class="ic-ts" text-anchor="middle">wrapped PBKDF2</text>
+    <text x="671" y="318" class="ic-t" text-anchor="middle">PKCS#8 encoder</text>
+    <text x="671" y="342" class="ic-ts" text-anchor="middle">PBES2 → PBKDF2</text>
+    <text x="852" y="346" class="ic-lbl">?provider=lexcipher-inner</text>
+
+    <text x="256" y="240" class="ic-lbl">provctx aliasing: pass-through</text>
+    <text x="256" y="256" class="ic-lbl">calls go to the backend</text>
+  </svg>
+  <figcaption>Only <code>lexcipher</code> and the guard are active where the application looks. The real backend lives in a private library context that only lexcipher can reach; <code>lexcipher-inner</code> polices the PBKDF2 the backend fetches for itself.</figcaption>
+</figure>

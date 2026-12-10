@@ -1,0 +1,90 @@
+---
+title: Coverage
+description: 'The append-only algorithm registry, what every OpenSSL class maps to, how unknown algorithms are decided, and how CI keeps the registry complete.'
+sidebar:
+  order: 10
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+<DeebSays title="In short">
+Every algorithm OpenSSL 3.5, 3.6 and 4.0 implements has a fixed number in lexcipher's registry, and CI checks the registry against the real OpenSSL on every run. An algorithm the registry does not know falls to the class default, then to the policy's `default_action`, and with no answer at all it is denied.
+</DeebSays>
+
+## The registry
+
+`crates/lexcipher-format/registry/algorithms.tsv` is the single list of algorithms that a policy can name. Each line is:
+
+```text
+class<TAB>index<TAB>canonical:alias:alias…
+digest	1	MD5:SSL3-MD5:1.2.840.113549.2.5
+```
+
+- An algorithm is identified by `(class, index)`. The index (1–255, `0` reserved) is part of the **signed** `policy.bin`, so the file is **append-only**: a line is never renumbered, removed or reused.
+- Every name OpenSSL accepts for the algorithm, including OIDs, is an alias, so a policy and the provider agree whichever name an application uses.
+- The same registry is compiled into `lexcipherctl`, the provider, the guard and the Java agent.
+
+| Class | Entries | OpenSSL operation |
+|---|---:|---|
+| `digest` | 34 | `OSSL_OP_DIGEST` |
+| `cipher` | 158 | `OSSL_OP_CIPHER` |
+| `mac` | 9 | `OSSL_OP_MAC` |
+| `kdf` | 23 | `OSSL_OP_KDF` |
+| `rand` | 6 | `OSSL_OP_RAND` |
+| `keymgmt` | 40 | `OSSL_OP_KEYMGMT` |
+| `keyexch` | 7 | `OSSL_OP_KEYEXCH` |
+| `signature` | 59 | `OSSL_OP_SIGNATURE` |
+| `asym_cipher` | 2 | `OSSL_OP_ASYM_CIPHER` |
+| `kem` | 11 | `OSSL_OP_KEM` |
+| `skeymgmt` | 2 | `OSSL_OP_SKEYMGMT` (OpenSSL 3.5+) |
+| `curve` | 41 | parameter: EC curves in the `ec` rules |
+| `tls_group` | 19 | parameter: `tls.groups` |
+| `tls_sigalg` | 29 | parameter: `tls.signature_algorithms` |
+
+(Counts as of the current `main`; they only grow.)
+
+List it from the installed tool:
+
+```sh
+lexcipherctl registry list            # every class
+lexcipherctl registry list signature  # one class: class, index, names
+```
+
+## How an algorithm is decided
+
+For an operation class, the mode of an algorithm is the first of these that is set:
+
+1. the algorithm's own entry in the policy (`allow`, `audit` or `deny`, by name or by pattern such as `'AES-*-GCM'`);
+2. the class default;
+3. the policy's `default_action`.
+
+If none is set, the answer is **deny**. An algorithm that is not in the registry at all has no entry of its own, so only the class default and `default_action` can allow it. With `default_action: deny`, as in the `strict` example, an algorithm a future OpenSSL adds is refused until the registry and the policy name it.
+
+## Kept complete by CI
+
+<Aside type="note" title="registry covers every algorithm of this OpenSSL">
+The integration suite dumps every implementation the local OpenSSL serves and fails if one of them is missing from the registry. It runs on EL10 (OpenSSL 3.5, with the default and FIPS backends) and Wolfi (OpenSSL 3.6 and 4.0).
+</Aside>
+
+```sh
+tools/openssl-inventory.sh > inventory.tsv       # class, provider, names of every implementation
+lexcipherctl registry check inventory.tsv        # every line must resolve to a registry entry
+```
+
+```text
+registry covers all N implementations
+```
+
+A missing implementation prints `MISSING	<class>	<provider>	<names>` and fails with `… implementations are not in the registry — run tools/registry-sync.py`. `tools/registry-sync.py REGISTRY.tsv INVENTORY.tsv…` merges inventories into the registry under the append-only rules: names that overlap an existing entry add aliases to it, anything else becomes a new entry with the next free index, and an implementation that overlaps two entries is an error.
+
+## OpenSSL versions
+
+| OpenSSL | Status | Tested on |
+|---|---|---|
+| 3.5 | Main target (EL10) | AlmaLinux 10: default and FIPS backends, pkcs11, valgrind, `apply` |
+| 3.6 | Supported | Wolfi container |
+| 4.0 | Experimental | Wolfi container |
+| older | Not supported | The packages require 3.5 or later |
+
+A policy can require a minimum version with `min_openssl` (for example `"3.5"` for ML-KEM, ML-DSA and the hybrid TLS groups); an older runtime refuses it.

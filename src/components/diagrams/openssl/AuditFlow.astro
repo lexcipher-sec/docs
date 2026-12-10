@@ -1,0 +1,68 @@
+---
+/** Audit events: from every OpenSSL process to lexcipher-auditd, then to journald, a hash chain and metrics. */
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 470" xml:space="preserve" role="img" aria-label="Processes send one JSON datagram per event to /run/lexcipher/audit.sock without blocking. lexcipher-auditd adds the kernel-verified sender pid and uid, prints each event as a JSON line for journald, appends it to a SHA-384 hash-chained log, and writes Prometheus metrics.">
+    <defs>
+      <filter id="ad-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="17"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="ad-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .ad-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .ad-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .ad-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .ad-code { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #A7F3D0; white-space: pre; }
+      .ad-box { stroke: #151515; stroke-width: 2.4; }
+      .ad-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <g filter="url(#ad-rough)">
+      <rect class="ad-box" x="22" y="40" width="190" height="56" rx="8" style="fill:#DBEAFE"></rect>
+      <rect class="ad-box" x="22" y="110" width="190" height="56" rx="8" style="fill:#DBEAFE"></rect>
+      <rect class="ad-box" x="22" y="180" width="190" height="56" rx="8" style="fill:#DBEAFE"></rect>
+      <rect class="ad-box" x="290" y="96" width="200" height="84" rx="10" style="fill:#FFFFFF"></rect>
+      <rect class="ad-box" x="566" y="80" width="210" height="116" rx="10" style="fill:#FFEDD5"></rect>
+      <rect class="ad-box" x="850" y="30" width="228" height="56" rx="8" style="fill:#FFFFFF"></rect>
+      <rect class="ad-box" x="850" y="110" width="228" height="56" rx="8" style="fill:#FEF3C7"></rect>
+      <rect class="ad-box" x="850" y="190" width="228" height="56" rx="8" style="fill:#E3F4EC"></rect>
+      <path class="ad-ln" d="M212 68 C250 68 256 120 286 126" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M212 138 L286 138" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M212 208 C250 208 256 156 286 150" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M490 138 L562 138" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M776 120 C810 120 816 58 846 58" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M776 138 L846 138" marker-end="url(#ad-ah)"></path>
+      <path class="ad-ln" d="M776 156 C810 156 816 218 846 218" marker-end="url(#ad-ah)"></path>
+      <rect x="22" y="286" width="1056" height="168" rx="10" fill="#151515" stroke="#151515" stroke-width="2"></rect>
+    </g>
+
+    <text x="117" y="74" class="ad-ts" text-anchor="middle">nginx (OpenSSL)</text>
+    <text x="117" y="144" class="ad-ts" text-anchor="middle">python (OpenSSL)</text>
+    <text x="117" y="214" class="ad-ts" text-anchor="middle">curl (OpenSSL)</text>
+    <text x="117" y="262" class="ad-lbl" text-anchor="middle">non-blocking send</text>
+
+    <text x="390" y="128" class="ad-t" text-anchor="middle">audit.sock</text>
+    <text x="390" y="150" class="ad-ts" text-anchor="middle">/run/lexcipher/</text>
+    <text x="390" y="168" class="ad-lbl" text-anchor="middle">datagram · 0666</text>
+
+    <text x="671" y="112" class="ad-t" text-anchor="middle">lexcipher-auditd</text>
+    <text x="671" y="136" class="ad-ts" text-anchor="middle">SO_PASSCRED:</text>
+    <text x="671" y="156" class="ad-ts" text-anchor="middle">+ peer_pid, peer_uid</text>
+    <text x="671" y="176" class="ad-ts" text-anchor="middle">+ recv_ms</text>
+
+    <text x="964" y="54" class="ad-t" text-anchor="middle">stdout → journald</text>
+    <text x="964" y="74" class="ad-lbl" text-anchor="middle">one JSON line</text>
+    <text x="964" y="134" class="ad-t" text-anchor="middle">--log (hash chain)</text>
+    <text x="964" y="154" class="ad-lbl" text-anchor="middle">SHA-384, seq + prev</text>
+    <text x="964" y="214" class="ad-t" text-anchor="middle">--metrics (.prom)</text>
+    <text x="964" y="234" class="ad-lbl" text-anchor="middle">node_exporter textfile</text>
+
+    <text x="40" y="316" class="ad-code" style="fill:#94A3B8"># one line of --log: the event, wrapped in the chain</text>
+    <text x="40" y="342" class="ad-code">{"seq":41,"prev":"9c1e…a07b","event":{"v":1,"ts":1765360000,"pid":4242,"profile":"example-strict",</text>
+    <text x="40" y="362" class="ad-code"> "epoch":1,"op":"sign","alg":"RSA","decision":"enforce_deny","rule":"rsa.sign","violation":"KeyTooSmall",</text>
+    <text x="40" y="382" class="ad-code"> "observed":2048,"required":3072,"exe":"/usr/bin/openssl","recv_ms":…,"peer_pid":4242,"peer_uid":1000},</text>
+    <text x="40" y="402" class="ad-code"> "hash":"SHA-384( prev ‖ "\n" ‖ this line without hash )"}</text>
+    <text x="40" y="434" class="ad-code" style="fill:#94A3B8"># lexcipher-auditd verify /var/log/lexcipher/audit.log  →  "hash chain OK (N records)"</text>
+  </svg>
+  <figcaption>Crypto never waits for telemetry: if nobody listens, an event is dropped and counted, and the operation goes on. The collector never talks back to the processes.</figcaption>
+</figure>

@@ -1,0 +1,52 @@
+---
+/** The paths a provider cannot see, and what the preloaded guard does with each. */
+const rows = [
+  ['MD5_Init · HMAC_Init_ex', 'AES_set_encrypt_key · RSA_sign', 'same policy, same rules; fails', 'like the API fails'],
+  ['OSSL_PROVIDER_load', '"default" · "legacy" · "fips"', 'refused: allowlist only', '(+ /etc/lexcipher/providers.allow)'],
+  ['OPENSSL_CONF · _MODULES', 'NO_LOAD_CONFIG · new libctx', 'pinned to the lexcipher config;', 'new contexts load it too'],
+  ['dlopen + dlsym', 'ctypes · JNI · plugins', 'dlsym returns the', 'guarded function'],
+  ['ENGINE_by_id', '', 'refused', ''],
+  ['X509_verify_cert', 'chain signature digests', 'x509.chain_signature', '(trust anchor excluded)'],
+];
+const Y0 = 70, RH = 62;
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 500" xml:space="preserve" role="img" aria-label="lexcipher-guard is preloaded into every process. Legacy APIs are checked against the same policy; loads of default, legacy or fips providers are refused; OpenSSL configuration environment variables are pinned; dlsym returns guarded functions; engines are refused; X509_verify_cert checks chain signature digests. Out of reach: statically linked OpenSSL, own crypto code, raw system calls, deliberate unhooking.">
+    <defs>
+      <filter id="gp-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="13"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.2"></feDisplacementMap></filter>
+      <marker id="gp-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .gp-t { font: 700 14px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .gp-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .gp-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+    </style>
+
+    <text x="22" y="34" class="gp-lbl">WHAT THE APPLICATION CALLS</text>
+    <text x="440" y="34" class="gp-lbl">PRELOADED</text>
+    <text x="700" y="34" class="gp-lbl">WHAT HAPPENS</text>
+
+    <g filter="url(#gp-rough)">
+      {rows.map((r, i) => <rect x="22" y={Y0 + i * RH - 22} width="300" height="50" rx="8" fill="#FFFFFF" stroke="#151515" stroke-width="2"></rect>)}
+      <rect x="400" y="52" width="230" height="364" rx="12" fill="#FFEDD5" stroke="#151515" stroke-width="2.6"></rect>
+      {rows.map((r, i) => <path d={`M324 ${Y0 + i * RH + 3} L396 ${Y0 + i * RH + 3}`} fill="none" stroke="#151515" stroke-width="2" marker-end="url(#gp-ah)"></path>)}
+      {rows.map((r, i) => <path d={`M632 ${Y0 + i * RH + 3} L690 ${Y0 + i * RH + 3}`} fill="none" stroke="#B3261E" stroke-width="2" marker-end="url(#gp-ah)"></path>)}
+      <rect x="22" y="436" width="1056" height="50" rx="8" fill="#F1F5F9" stroke="#64748B" stroke-width="1.8" stroke-dasharray="6 5"></rect>
+    </g>
+
+    {rows.map((r, i) => <text x="34" y={Y0 + i * RH - 1} class="gp-t">{r[0]}</text>)}
+    {rows.map((r, i) => <text x="34" y={Y0 + i * RH + 18} class="gp-ts">{r[1]}</text>)}
+    {rows.map((r, i) => <text x="700" y={Y0 + i * RH - 1} class="gp-ts" style="fill:#151515">{r[2]}</text>)}
+    {rows.map((r, i) => <text x="700" y={Y0 + i * RH + 18} class="gp-lbl">{r[3]}</text>)}
+
+    <text x="515" y="200" class="gp-t" text-anchor="middle">liblexcipher_</text>
+    <text x="515" y="220" class="gp-t" text-anchor="middle">guard.so</text>
+    <text x="515" y="252" class="gp-ts" text-anchor="middle">/etc/ld.so.preload</text>
+    <text x="515" y="274" class="gp-ts" text-anchor="middle">no libcrypto link</text>
+    <text x="515" y="296" class="gp-ts" text-anchor="middle">same policy.bin</text>
+
+    <text x="40" y="466" class="gp-ts">out of reach: a statically linked OpenSSL · its own crypto code · raw system calls · code that unhooks the guard on purpose</text>
+  </svg>
+  <figcaption>The provider sees what goes through providers. The guard covers the rest of libcrypto's door: old APIs and the ways a process could step around the provider. It is a guard against accidental and casual weak crypto, not a sandbox.</figcaption>
+</figure>
