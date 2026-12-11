@@ -1,0 +1,48 @@
+---
+/** lexcipherctl guard apply: plan.json → one action per program; rollback undoes exactly. */
+const acts = [
+  { fill: '#FBE3E1', stroke: '#B91C1C', t: 'block', l: ['fapolicyd rule:', 'deny_audit perm=any', 'the kernel refuses exec'], f: '/etc/fapolicyd/rules.d/', f2: '35-lexcipher.rules' },
+  { fill: '#DBEAFE', stroke: '#151515', t: 'guard', l: ['systemd drop-in:', 'LD_PRELOAD=guard', 'for this unit only'], f: '/etc/systemd/system/<unit>.d/', f2: '50-lexcipher-guard.conf' },
+  { fill: '#DBEAFE', stroke: '#151515', t: 'relink', l: ['patchelf --add-needed', 'guard (backup first);', 'never rpm / deb files'], f: 'the ELF file itself', f2: '+ backup in state dir' },
+  { fill: '#F1F5F9', stroke: '#151515', t: 'audit', l: ['nothing written;', 'stays in the report'], f: '—', f2: '' },
+];
+const W = 236, G = 22, X0 = 22, Y = 150, H = 120;
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 470" xml:space="preserve" role="img" aria-label="lexcipherctl guard apply reads plan.json and gives each denied or audited finding one action: block with a fapolicyd rule, guard one systemd unit with a drop-in, relink the file with patchelf, or audit only. Every file written is recorded in a state file; guard rollback restores everything byte for byte. There is no /etc/ld.so.preload.">
+    <defs>
+      <filter id="aa-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="9"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="aa-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .aa-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .aa-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .aa-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .aa-box { stroke-width: 2.4; }
+      .aa-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="22" y="34" class="aa-lbl">sudo lexcipherctl guard apply plan.json [--set PATH=ACTION] [--dry-run] [--restart]</text>
+
+    <g filter="url(#aa-rough)">
+      <rect class="aa-box" x="450" y="52" width="200" height="56" rx="10" fill="#FFEDD5" stroke="#151515"></rect>
+      {acts.map((a, i) => <rect class="aa-box" x={X0 + i * (W + G)} y={Y} width={W} height={H} rx="10" style={`fill:${a.fill};stroke:${a.stroke}`}></rect>)}
+      {acts.map((a, i) => <path class="aa-ln" d={`M550 111 L${X0 + i * (W + G) + W / 2} ${Y - 4}`} marker-end="url(#aa-ah)"></path>)}
+      <rect class="aa-box" x="22" y="350" width="1056" height="58" rx="8" fill="#E3F4EC" stroke="#047857"></rect>
+    </g>
+
+    <text x="550" y="86" class="aa-t" text-anchor="middle">plan.json</text>
+
+    {acts.map((a, i) => <text x={X0 + i * (W + G) + W / 2} y={Y + 28} class="aa-t" text-anchor="middle">{a.t}</text>)}
+    {acts.map((a, i) => a.l.map((l, j) => <text x={X0 + i * (W + G) + W / 2} y={Y + 54 + j * 19} class="aa-ts" text-anchor="middle">{l}</text>))}
+    {acts.map((a, i) => <text x={X0 + i * (W + G) + W / 2} y={Y + H + 26} class="aa-lbl" text-anchor="middle">{a.f}</text>)}
+    {acts.map((a, i) => <text x={X0 + i * (W + G) + W / 2} y={Y + H + 44} class="aa-lbl" text-anchor="middle">{a.f2}</text>)}
+
+    <text x="550" y="375" class="aa-ts" text-anchor="middle" style="font-weight:700;fill:#047857">/var/lib/lexcipher/guard/state.json: every file, hash, backup and command</text>
+    <text x="550" y="396" class="aa-ts" text-anchor="middle">guard status: drift → exit 1  ·  guard rollback: everything back, byte for byte</text>
+
+    <text x="550" y="446" class="aa-lbl" text-anchor="middle" style="fill:#B91C1C">not used: /etc/ld.so.preload (the deprecated `guard enable`)</text>
+  </svg>
+  <figcaption>One action per program, never system-wide. A run is all or nothing, applying the same plan again does nothing, and <code>guard rollback</code> restores the host exactly.</figcaption>
+</figure>

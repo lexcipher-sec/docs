@@ -1,0 +1,57 @@
+---
+/** lexcipherctl scan: ELF files → three checks → the policy → plan.json. Read-only. */
+const checks = [
+  { y: 70, t: 'legacy_import', l: ['undefined .dynsym symbol', 'in the 238-function table', '(MD5_Init, RSA_sign, …)'] },
+  { y: 178, t: 'static_crypto', l: ['no libcrypto in DT_NEEDED,', 'OpenSSL / BoringSSL / LibreSSL', 'symbols + source paths inside'] },
+  { y: 286, t: 'loads_providers', l: ['imports OSSL_PROVIDER_load', 'or OSSL_PROVIDER_try_load', '(decision: unknown)'] },
+];
+---
+
+<figure class="lx-figure">
+  <svg viewBox="0 0 1100 420" xml:space="preserve" role="img" aria-label="lexcipherctl scan reads ELF files without running them, checks each for legacy imports, a private crypto library, or provider loads, asks the signed policy what it would decide for each algorithm, and writes the findings with a suggested action to plan.json.">
+    <defs>
+      <filter id="sf-rough"><feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="5"></feTurbulence><feDisplacementMap in="SourceGraphic" scale="2.4"></feDisplacementMap></filter>
+      <marker id="sf-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10" fill="none" stroke="#151515" stroke-width="1.8"></path></marker>
+    </defs>
+    <style>
+      .sf-t { font: 700 15px 'Cascadia Code', ui-monospace, monospace; fill: #151515; }
+      .sf-ts { font: 12.5px 'Cascadia Code', ui-monospace, monospace; fill: #374151; }
+      .sf-lbl { font: 12px 'Cascadia Code', ui-monospace, monospace; fill: #64748B; }
+      .sf-box { stroke: #151515; stroke-width: 2.4; }
+      .sf-ln { fill: none; stroke: #151515; stroke-width: 2.2; stroke-linecap: round; }
+    </style>
+
+    <text x="22" y="34" class="sf-lbl">lexcipherctl scan [PATHS…] [--root DIR] --policy policy.bin --out plan.json</text>
+
+    <g filter="url(#sf-rough)">
+      <rect class="sf-box" x="22" y="150" width="190" height="120" rx="10" fill="#FFEDD5"></rect>
+      {checks.map((c) => <rect class="sf-box" x="290" y={c.y} width="300" height="92" rx="10" fill="#DBEAFE"></rect>)}
+      <rect class="sf-box" x="668" y="150" width="190" height="120" rx="10" fill="#FEF3C7"></rect>
+      <rect class="sf-box" x="900" y="150" width="178" height="120" rx="10" fill="#FFEDD5"></rect>
+      {checks.map((c) => <path class="sf-ln" d={`M215 210 L287 ${c.y + 46}`} marker-end="url(#sf-ah)"></path>)}
+      {checks.map((c) => <path class="sf-ln" d={`M593 ${c.y + 46} L665 210`} marker-end="url(#sf-ah)"></path>)}
+      <path class="sf-ln" d="M861 210 L897 210" marker-end="url(#sf-ah)"></path>
+    </g>
+
+    <text x="117" y="184" class="sf-t" text-anchor="middle">ELF files</text>
+    <text x="117" y="208" class="sf-ts" text-anchor="middle">read, never run</text>
+    <text x="117" y="228" class="sf-ts" text-anchor="middle">symlinks are</text>
+    <text x="117" y="248" class="sf-ts" text-anchor="middle">not followed</text>
+
+    {checks.map((c) => <text x="440" y={c.y + 26} class="sf-t" text-anchor="middle">{c.t}</text>)}
+    {checks.map((c) => c.l.map((l, j) => <text x="440" y={c.y + 48 + j * 17} class="sf-ts" text-anchor="middle">{l}</text>))}
+
+    <text x="763" y="184" class="sf-t" text-anchor="middle">policy.bin</text>
+    <text x="763" y="208" class="sf-ts" text-anchor="middle">signature checked;</text>
+    <text x="763" y="228" class="sf-ts" text-anchor="middle">allow / audit /</text>
+    <text x="763" y="248" class="sf-ts" text-anchor="middle">deny per algorithm</text>
+
+    <text x="989" y="184" class="sf-t" text-anchor="middle">plan.json</text>
+    <text x="989" y="208" class="sf-ts" text-anchor="middle">finding +</text>
+    <text x="989" y="228" class="sf-ts" text-anchor="middle">decision +</text>
+    <text x="989" y="248" class="sf-ts" text-anchor="middle">suggested action</text>
+
+    <text x="550" y="404" class="sf-lbl" text-anchor="middle">nothing is changed on the host  ·  --fail-on sets the exit code for CI</text>
+  </svg>
+  <figcaption>The scan only reads. Each finding carries the decision the signed policy would take and a suggested action for <code>guard apply</code>.</figcaption>
+</figure>
