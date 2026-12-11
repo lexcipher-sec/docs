@@ -81,7 +81,23 @@ All `lexcipherctl` errors and warnings are listed in [Rules reference: errors an
 | A process stops with `configuration activated 'default', which bypasses the crypto policy; aborting` | The application loaded its own configuration file that activates `default`, `legacy` or `fips` |
 | `provider not allowed by lexcipher-guard` | An explicit provider load outside the allowlist. Add the name to `/etc/lexcipher/providers.allow` only if it really must load |
 | Nothing changes after `guard enable` | It applies to **new** processes; restart the services |
-| A program seems unaffected | It may carry its own statically linked OpenSSL (`ldd` does not show `libcrypto`) |
+| A program seems unaffected | It may carry its own statically linked OpenSSL (`ldd` does not show `libcrypto`). [`scan`](/docs/openssl/scan/) reports these as `static_crypto` |
+| `` `guard enable` is deprecated … `` | Expected: use [`scan` and `guard apply`](/docs/openssl/guard-apply/) instead. `enable` still works |
+
+## scan and guard apply
+
+Both are unreleased (on main after lexcipher-openssl #42 and #44).
+
+| Symptom | Cause |
+|---|---|
+| `scan` exits `1` | A finding matched `--fail-on` (default `deny` with `--policy`, `never` without). This is the CI gate, not an error |
+| `scan` exits `2` | An error: unreadable or invalid policy, bad flag. Unreadable files are only warnings |
+| `relink refused: file belongs to a deb package` (or `rpm`) | A package update would overwrite the relinked file. Use `--set PATH=block` |
+| `block: fapolicyd is not installed …` | Install fapolicyd, or change the action with `--set`. On Alpine and Wolfi there is none: gate the image with `scan --fail-on` instead |
+| `another plan is applied …; run lexcipherctl guard rollback first` | Only one plan is applied at a time. Roll back, then apply the new plan |
+| `… exists and is not managed by lexcipherctl; refusing to overwrite` | A drop-in or rules file of that name already exists. Nothing was changed |
+| `guard status` exits `1` | Drift: a managed file was edited or removed, or a relinked binary was replaced. Re-apply after `rollback` |
+| A guarded service is unaffected | Drop-ins apply on the next start. Use `apply --restart` or restart the unit |
 
 ## PKCS#11
 

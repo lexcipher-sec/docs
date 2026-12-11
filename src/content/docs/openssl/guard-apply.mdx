@@ -1,0 +1,140 @@
+---
+title: Acting on a scan with guard apply
+description: 'lexcipherctl guard plan / apply / status / rollback: one action per program (fapolicyd block, a systemd drop-in, relink, or audit), never system-wide, and an exact rollback.'
+sidebar:
+  order: 5.4
+  badge:
+    text: Unreleased
+    variant: caution
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Badge, Steps } from '@astrojs/starlight/components';
+import ApplyActions from '../../../components/diagrams/openssl/ApplyActions.astro';
+
+<Badge text="Unreleased: on main after lexcipher-openssl #44" variant="caution" />
+
+<DeebSays title="In short">
+[`scan`](/docs/openssl/scan/) finds the programs that would bypass the provider. `guard apply` acts on that list program by program: block it with fapolicyd, put the guard on one systemd service, relink one file, or just report it. Nothing is preloaded into every process, every change is recorded, and `guard rollback` puts the host back exactly as it was.
+</DeebSays>
+
+This is the second half of [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). It replaces `guard enable`, which preloads the [guard](/docs/openssl/guard/) into every process through `/etc/ld.so.preload`.
+
+<ApplyActions />
+
+## The four steps
+
+<Steps>
+
+1. **Plan.** Read-only. Shows the action and the files for each finding, and refuses what cannot be done:
+
+   ```sh
+   lexcipherctl scan --policy /etc/lexcipher/policy.bin --out plan.json
+   lexcipherctl guard plan plan.json --set /opt/app/bin/tool=block
+   ```
+
+   ```text
+         guard   /opt/lexcipher-test/bin/md5d
+                 legacy_import MD5 (MD5_Init)
+                 drop-in /etc/systemd/system/md5d.service.d/50-lexcipher-guard.conf (LD_PRELOAD=/usr/lib/lexcipher/liblexcipher_guard.so for md5d.service only)
+         block   /opt/lexcipher-test/bin/md5-block
+                 legacy_import MD5 (MD5_Init)
+         relink  /opt/lexcipher-test/bin/md5-relink
+                 legacy_import MD5 (MD5_Init)
+         skip    /opt/lexcipher-test/bin/md5-plain
+                 legacy_import MD5 (MD5_Init)
+                 relink refused: file belongs to a deb package (a package update would undo it; use block)
+   ```
+
+2. **Apply.** Needs root, except with `--dry-run`:
+
+   ```sh
+   sudo lexcipherctl guard apply plan.json --dry-run    # prints every change, makes none
+   sudo lexcipherctl guard apply plan.json --restart    # --restart also restarts guarded units
+   ```
+
+3. **Status.** What is applied, and drift: a managed file edited or removed, or a relinked binary replaced by a package update. Exit `1` on drift.
+
+   ```sh
+   sudo lexcipherctl guard status
+   ```
+
+4. **Rollback.** Removes every managed file, restores every backup, reloads systemd and fapolicyd, and checks the hashes:
+
+   ```sh
+   sudo lexcipherctl guard rollback [--restart]
+   ```
+
+</Steps>
+
+## The actions
+
+Only findings whose decision is `deny` or `audit` get an action; the rest are skipped. The suggested action comes from [`scan`](/docs/openssl/scan/#how-a-decision-and-an-action-are-chosen); override it with `--set PATH=ACTION` (repeatable) or by editing `plan.json`.
+
+| Action | What is written | For | Needs |
+|---|---|---|---|
+| `block` | One managed file, `/etc/fapolicyd/rules.d/35-lexcipher.rules`, with a `deny_audit perm=any all : path=…` rule per file, then `fagenrules --load` | Package-owned programs, and anything that should not run at all | fapolicyd |
+| `guard` | `/etc/systemd/system/<unit>.d/50-lexcipher-guard.conf` with `Environment=LD_PRELOAD=<guard>` for that unit only, then `systemctl daemon-reload` (`--restart` also restarts the unit) | A systemd service that must keep running | systemd |
+| `relink` | `patchelf --add-needed <guard>` on the file, after a backup | Unpackaged ELF programs (your own builds). Refused for rpm / deb files, which an update would overwrite, and for scripts | patchelf |
+| `audit` | Nothing | Findings to watch | — |
+
+The files `apply` writes, from the CI run:
+
+```text
+# Managed by `lexcipherctl guard apply` (plan sha256 a39ae01a62d2320f65f284f9911b4222629f0b1bc4e5c8c4459850a503c97400).
+# Remove with `lexcipherctl guard rollback`.
+deny_audit perm=any all : path=/opt/lexcipher-test/bin/md5-block
+```
+
+```ini
+# Managed by `lexcipherctl guard apply` (plan sha256 a39ae01a62d2320f65f284f9911b4222629f0b1bc4e5c8c4459850a503c97400).
+# The lexcipher guard for this unit only. Remove with `lexcipherctl guard rollback`.
+[Service]
+Environment=LD_PRELOAD=/usr/lib/lexcipher/liblexcipher_guard.so
+```
+
+<Aside type="note" title="Why fapolicyd needs a moment">
+`fagenrules --load` only signals fapolicyd, which loads the new rules about a second later. `apply` and `rollback` wait for the reload, so the change is in force when the command returns.
+</Aside>
+
+## Safety
+
+- **All or nothing.** On any error, every change of that run is undone, in reverse order. A relinked file is restored before its backup is removed.
+- **Idempotent.** Applying the same plan again changes nothing. A different plan needs `guard rollback` first.
+- **Recorded.** `/var/lib/lexcipher/guard/state.json` holds every file written (with its hash), every backup, every command run and the plan's hash. `status` and `rollback` work from it.
+- **Staged roots.** `--root DIR` works on an image root: files are written there and no commands run.
+- **No global preload.** Nothing is written to `/etc/ld.so.preload`. The old `guard enable` still works but prints a deprecation warning.
+
+## Distributions
+
+| Distribution | `block` (fapolicyd) | Notes |
+|---|---|---|
+| RHEL, AlmaLinux, Rocky, Fedora, Oracle Linux | Packaged and supported | Trust comes from the RPM database |
+| Debian | Packaged | Installed disabled; recent versions trust deb packages |
+| Ubuntu | In universe | Not supported by Canonical |
+| Alpine, Wolfi | Not available | Use [`scan --fail-on`](/docs/openssl/scan/#in-ci) when the image is built |
+
+`guard` needs systemd and `relink` needs patchelf; both are checked before anything is changed.
+
+## What CI proved
+
+CI applies and rolls back a plan on a real Ubuntu 24.04 host with systemd 255, fapolicyd and patchelf, using a service and programs that call `MD5_Init` under `examples/strict.yaml` ([run](https://github.com/lexcipher-sec/lexcipher-openssl/actions/runs/48680407975), 32 checks, 0 failed):
+
+| Stage | Checked |
+|---|---|
+| Before `apply` | The service's `MD5_Init` succeeds; the block and relink targets run. This is the bypass |
+| `plan` | Lists the files; refuses to relink a deb-owned file |
+| `apply` without root, `--dry-run` | Refused; dry run changes nothing |
+| `guard` | The unit sees `LD_PRELOAD`; its `MD5_Init` is refused: `md5.c:4: MD5_Init(&c) failed`, and systemd reports the unit failed |
+| `block` | fapolicyd refuses to execute the program (`EPERM` from fanotify); other programs still run |
+| `relink` | The guard is in `DT_NEEDED`; `MD5_Init` is refused without `LD_PRELOAD` |
+| `audit` | Untouched; the package-owned file is left alone |
+| Again | `apply` is idempotent; `status` reports an edited drop-in; a different plan needs a rollback first |
+| `rollback` | Every file byte-identical to before; the service and both programs work again |
+| A failing `apply` | Over an unmanaged file it fails and leaves everything as it was |
+
+A second job runs `plan`, `apply --dry-run`, `--set`, the state file, drift detection, a real `relink` and `rollback` over a staged root on EL10 (21 checks, 0 failed).
+
+<Aside type="caution" title="Not yet checked">
+The fapolicyd refusal is proven (`EPERM`), but the CI host has no auditd, so the matching audit log line was not checked.
+</Aside>

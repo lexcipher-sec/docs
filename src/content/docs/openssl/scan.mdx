@@ -1,0 +1,163 @@
+---
+title: Finding bypasses with scan
+description: 'lexcipherctl scan: a read-only scan of ELF files for programs that would step around the provider, with the decision the policy would take and a suggested action.'
+sidebar:
+  order: 5.2
+  badge:
+    text: Unreleased
+    variant: caution
+---
+
+import DeebSays from '../../../components/DeebSays.astro';
+import { Aside, Badge, Tabs, TabItem } from '@astrojs/starlight/components';
+import ScanFlow from '../../../components/diagrams/openssl/ScanFlow.astro';
+
+<Badge text="Unreleased: on main after lexcipher-openssl #42" variant="caution" />
+
+<DeebSays title="In short">
+The provider sees every operation that goes through a provider. A few programs reach crypto another way: OpenSSL's deprecated low-level functions, or a copy of a crypto library of their own. `lexcipherctl scan` reads every ELF file, without running anything and without hooking any process, and lists those programs with the decision your policy would take. Its plan is what [`guard apply`](/docs/openssl/guard-apply/) acts on.
+</DeebSays>
+
+This is the first half of [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/), which replaces the global preload of the [legacy-API guard](/docs/openssl/guard/).
+
+<ScanFlow />
+
+## Run it
+
+```sh
+# The host: /usr/bin /usr/sbin /usr/lib64 /usr/lib /usr/libexec /opt
+lexcipherctl scan --policy /etc/lexcipher/policy.bin --out plan.json
+
+# Chosen paths
+lexcipherctl scan /opt/app /usr/local/bin --policy policy.bin
+
+# An unpacked container image, as a CI gate
+lexcipherctl scan --root ./image-rootfs --policy policy.bin --format json --fail-on deny
+```
+
+| Flag | Meaning |
+|---|---|
+| `PATHS…` | Files or directories to scan. Default: `/usr/bin /usr/sbin /usr/lib64 /usr/lib /usr/libexec /opt` |
+| `--root DIR` | Scan an unpacked root (a container image). Paths and systemd units are read relative to it; symlinks are never followed out of it |
+| `--policy P` | A signed `policy.bin`, checked like [`check-load`](/docs/policy/compiling-and-signing/). Without it every decision is `unknown` |
+| `--format text\|json` | Output on stdout. Default `text` |
+| `--out plan.json` | Also write the plan for [`guard apply`](/docs/openssl/guard-apply/) |
+| `--fail-on deny\|audit\|any\|never` | Exit code for CI: `1` when a finding matches. Default `deny` with a policy, `never` without |
+| `--no-owner` | Skip asking rpm / dpkg which package owns each file |
+
+Exit codes: `0` nothing matched `--fail-on`, `1` a finding matched, `2` an error (unreadable policy, bad flag). Unreadable files are warnings, not errors. Non-ELF files are skipped by their first bytes; `/proc` and `/sys` are never walked.
+
+## What it finds
+
+| Kind | Meaning | Decision |
+|---|---|---|
+| `legacy_import` | The file imports a deprecated low-level OpenSSL function that runs a primitive without any provider: `MD5_Init`, `AES_set_encrypt_key`, `RSA_sign`, `DH_compute_key`, `ENGINE_by_id`… | The policy's decision for that algorithm |
+| `static_crypto` | The file carries its own OpenSSL, BoringSSL or LibreSSL instead of the system `libcrypto` | The policy's default action: lexcipher cannot see inside it |
+| `loads_providers` | The file calls `OSSL_PROVIDER_load` / `OSSL_PROVIDER_try_load` itself | `unknown`: which provider it loads is decided at run time |
+
+**The function list is generated, not hand-written.** `tools/legacy-symbols.py` reads OpenSSL 3.5's own `util/libcrypto.num` and `util/libssl.num`. Of the 1,079 functions marked deprecated there, 238 run a primitive outside the providers; those are the table. Accessors are left out, and so are `SHA256()` and `HMAC()`, which go through EVP and therefore through the provider. A unit test checks every algorithm name in the table against the [coverage registry](/docs/openssl/coverage/).
+
+**A private crypto library is not judged by its version string alone.** The banner (`OpenSSL 3.5.10 …`) must come with the library's own source paths inside the file. The banner alone gave a false positive on a real host: git's `scalar` prints the OpenSSL version and contains no OpenSSL.
+
+## How a decision and an action are chosen
+
+1. Each algorithm a finding uses gets the policy's decision: `allow`, `audit` or `deny`.
+2. An `allow` becomes `audit` when the policy has key-size, curve or HMAC-key rules for it, because a static scan cannot see the parameters a program will pass.
+3. The suggested action:
+
+| The finding | Suggested action |
+|---|---|
+| `deny` and the file belongs to an rpm / deb package | `block` (an update would undo any change to the file) |
+| `deny` and a systemd unit runs it (`ExecStart=`) | `guard` for that unit |
+| `deny` otherwise | `relink` |
+| `audit`, `allow`, `unknown` | `audit` |
+
+The action is a suggestion: change it with `--set PATH=ACTION` or by editing `plan.json` before [`guard apply`](/docs/openssl/guard-apply/).
+
+## Reading the output
+
+<Tabs>
+  <TabItem label="text">
+
+```text
+lexcipherctl scan: 19 finding(s) in 27 ELF file(s), policy example-strict epoch 1
+ALLOW   legacy_import   /usr/bin/aes [cipher:AES]
+        symbols: AES_encrypt AES_set_encrypt_key
+        owner=none unit=- -> audit
+DENY    legacy_import   /usr/bin/dsa [keymgmt:DSA signature:DSA]
+        symbols: DSA_generate_key DSA_generate_parameters_ex DSA_sign
+        owner=none unit=- -> relink
+```
+
+  </TabItem>
+  <TabItem label="plan.json">
+
+```json
+{"version":1,"generated_at":"2026-12-10T23:23:15Z","root":"/tmp/tmp.zWginSkMVL/rootfs",
+ "policy":{"profile_id":"example-strict","epoch":1},
+ "findings":[
+  {"path":"/usr/bin/md5","kind":"legacy_import","symbols":["MD5_Final","MD5_Init","MD5_Update"],
+   "algorithms":["digest:MD5"],"decision":"deny","owner":"none","unit":"md5d.service","action":"guard"},
+  {"path":"/usr/bin/static_openssl","kind":"static_crypto",
+   "symbols":["CRYPTO_malloc","EVP_CIPHER_CTX_new","EVP_DigestInit_ex","OPENSSL_init_crypto","OpenSSL 3.5.10 1 Dec 2026"],
+   "algorithms":["outside:OpenSSL"],"decision":"deny","owner":"none","unit":null,"action":"relink"}]}
+```
+
+  </TabItem>
+</Tabs>
+
+Both samples come from the CI run over the test corpus (Debian 13, OpenSSL 3.5.10, `examples/strict.yaml`). `AES` is allowed by that policy, so `AES_set_encrypt_key` is only reported; `DSA` is denied, so the program gets an action.
+
+| `plan.json` field | Meaning |
+|---|---|
+| `version` | Format version (1) |
+| `root` | The root that was scanned |
+| `policy` | `profile_id` and `epoch` of the policy used, or `null` |
+| `path` | The file, relative to `root` |
+| `kind` | `legacy_import`, `static_crypto` or `loads_providers` |
+| `symbols` | The functions (or banner) that caused the finding |
+| `algorithms` | `kind:NAME` pairs from the coverage registry |
+| `decision` | `allow`, `audit`, `deny` or `unknown` |
+| `owner` | `rpm`, `deb` or `none` |
+| `unit` | The systemd unit that runs the file, or `null` |
+| `action` | `block`, `guard`, `relink` or `audit` |
+
+## In CI
+
+Scan the image before it ships, and fail the build when a program would bypass the policy:
+
+```sh
+mkdir rootfs && podman export "$(podman create my-image)" | tar -x -C rootfs
+lexcipherctl scan --root rootfs --policy policy.bin --fail-on deny --format json > scan.json
+```
+
+Containers are rebuilt, not patched, so in an image the scan's verdict is the whole answer: there is nothing to apply on a running container.
+
+## Does it really find them? The accuracy corpus
+
+Every CI run scans a ground-truth corpus (`tests/scan-corpus`, with the expected result for each file in `expected.json`):
+
+- **positives:** one program per legacy family (MD4/MD5/SHA-1 digests, AES, DES, RC4, Blowfish, `HMAC_Init_ex`, CMAC, RSA, DSA, DH, EC / ECDSA, `ENGINE_by_id`), a shared library that uses `MD5_Init` and a program linked to it, a stripped binary, and statically linked OpenSSL;
+- **negatives:** EVP-only programs for the same algorithms, a program without OpenSSL, and a shell script;
+- **a known miss:** a program that finds `MD5_Init` with `dlsym` at run time.
+
+It then **runs every positive under the provider with `examples/strict.yaml` and no guard**, and checks that its legacy call really succeeds. Every finding is therefore a real bypass, not a guess. As a control, `openssl dgst -md5` is refused under the same policy.
+
+| Run | True positives | False negatives | False positives | Known misses | Skipped | Recall | Precision |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Debian 13, OpenSSL 3.5.10 | 19 | 0 | 0 | 1 (`dlsym`) | 0 | 100 % (95 % counting the known miss) | 100 % |
+| EL10, OpenSSL 3.5.9 | 16 | 0 | 0 | 1 (`dlsym`) | 3 (no engine headers, no `libcrypto.a`) | 100 % (94 %) | 100 % |
+
+Any unexpected false positive or false negative fails CI. Each run writes this table to its job summary and uploads it as the `scan-accuracy-*` artifact ([latest run](https://github.com/lexcipher-sec/lexcipher-openssl/actions/runs/48680407975)).
+
+## Limits
+
+<Aside type="caution">
+A static scan reads what a file imports. It cannot see:
+
+- a function looked up by name while the program runs (`dlsym("MD5_Init")`, Python `ctypes`): this is the corpus's known miss;
+- crypto code that is not OpenSSL, BoringSSL or LibreSSL;
+- a file that changes after the scan: scan again after package updates.
+</Aside>
+
+Next: act on the plan with [`guard apply`](/docs/openssl/guard-apply/).

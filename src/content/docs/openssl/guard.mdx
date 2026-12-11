@@ -13,8 +13,8 @@ import GuardPaths from '../../../components/diagrams/openssl/GuardPaths.astro';
 The provider sees everything that goes through providers. `liblexcipher_guard.so` covers what does not: OpenSSL's old low-level APIs, and the tricks that would make a process load `default` or ignore the lexcipher configuration. It is preloaded into every process and judges with the same `policy.bin`.
 </DeebSays>
 
-<Aside type="caution" title="The global preload is being replaced">
-Preloading the guard into every process through `/etc/ld.so.preload` is being replaced by a read-only `lexcipherctl scan` and per-program actions (block with fapolicyd, guard one systemd unit, relink, or audit). See [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). Until it ships, this page describes the current guard.
+<Aside type="caution" title="The global preload is deprecated">
+Preloading the guard into every process through `/etc/ld.so.preload` (`guard enable`) is deprecated. Use a read-only [`lexcipherctl scan`](/docs/openssl/scan/) to find the programs that need it, then [`guard apply`](/docs/openssl/guard-apply/) to act on those programs only: block with fapolicyd, guard one systemd unit, relink, or audit. See [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). The library and everything under [What it does](#what-it-does) stay the same: only how it is put into a process changes. Both commands are unreleased (on main after lexcipher-openssl #42 and #44).
 </Aside>
 
 ## Why it exists
@@ -23,7 +23,9 @@ OpenSSL 3 still implements its deprecated low-level APIs inside libcrypto, **out
 
 <GuardPaths />
 
-## Turning it on
+## Turning it on (deprecated)
+
+Prefer [`guard apply`](/docs/openssl/guard-apply/), which puts the guard only into the services and programs a scan found. The global form still works:
 
 ```sh
 sudo lexcipherctl guard enable     # requires an installed policy
@@ -33,6 +35,12 @@ sudo lexcipherctl guard disable
 
 ```text
 guard enabled: /usr/lib/lexcipher/liblexcipher_guard.so in /etc/ld.so.preload (new processes only)
+```
+
+On builds that include decision 0039, `enable` first prints:
+
+```text
+`guard enable` is deprecated: it preloads the guard into every process through /etc/ld.so.preload. Use `lexcipherctl scan --out plan.json` and `lexcipherctl guard apply plan.json` to act only on the programs that need it (ADR 0039).
 ```
 
 `enable` adds the library to `/etc/ld.so.preload` (written to a temporary file and renamed, because a half-written `ld.so.preload` breaks every `exec`). It affects **new** processes only: restart services after enabling or disabling. `--root DIR` works on an image root; `--lib P` names another library path (it must be absolute).
