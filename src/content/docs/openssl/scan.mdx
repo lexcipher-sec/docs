@@ -4,15 +4,15 @@ description: 'lexcipherctl scan: a read-only scan of ELF files for programs that
 sidebar:
   order: 5.2
   badge:
-    text: Unreleased
-    variant: caution
+    text: New
+    variant: tip
 ---
 
 import DeebSays from '../../../components/DeebSays.astro';
 import { Aside, Badge, Tabs, TabItem } from '@astrojs/starlight/components';
 import ScanFlow from '../../../components/diagrams/openssl/ScanFlow.astro';
 
-<Badge text="Unreleased: on main after lexcipher-openssl #42" variant="caution" />
+<Badge text="New in lexcipher-openssl 0.4.0" variant="tip" />
 
 <DeebSays title="In short">
 The provider sees every operation that goes through a provider. A few programs reach crypto another way: OpenSSL's deprecated low-level functions, or a copy of a crypto library of their own. `lexcipherctl scan` reads every ELF file, without running anything and without hooking any process, and lists those programs with the decision your policy would take. Its plan is what [`guard apply`](/docs/openssl/guard-apply/) acts on.

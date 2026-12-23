@@ -20,12 +20,12 @@ Until 1.0, the `policy.bin` format, the YAML schema and the command-line tools m
 
 | Component | Latest release | Date |
 |---|---|---|
-| lexcipher-openssl | [v0.3.1](https://github.com/lexcipher-sec/lexcipher-openssl/releases/tag/v0.3.1) | 2026-12-09 |
+| lexcipher-openssl | [v0.4.0](https://github.com/lexcipher-sec/lexcipher-openssl/releases/tag/v0.4.0) | 2026-12-23 |
 | lexcipher-java | [v0.1.0-alpha.5](https://github.com/lexcipher-sec/lexcipher-java/releases/tag/v0.1.0-alpha.5) | 2026-12-09 |
 
 The changelogs' *Unreleased* sections list what is on `main` and will be in the next release:
 
-- **lexcipher-openssl:** PKCS#11 token keys under the policy (a second load, `lexcipher-pkcs11`, wraps pkcs11-provider, so key size, padding, digest and curve rules apply to keys that never leave the token), `lexcipherctl gen` / `apply --pkcs11`, and lower per-operation overhead that no longer grows with the number of threads.
+- **lexcipher-openssl:** nothing yet since 0.4.0.
 - **lexcipher-java:** an agent that installs faster and makes repeated `getInstance` and `init` calls cheaper, and fails closed when a hooked JDK class cannot be changed.
 
 ## Known limitations
@@ -35,6 +35,7 @@ The changelogs' *Unreleased* sections list what is on `main` and will be in the 
 - **TLS cipher-suite lists** are enforced by the generated libssl configuration, not by the provider. An application that sets its own list can still pick any suite whose algorithms the policy allows. Algorithm-level denials (MD5, SHA-1 signatures, RSA-1024) cannot be bypassed this way.
 - **The guard cannot reach** statically linked OpenSSL copies, programs with their own crypto code, or code that deliberately unhooks it. `dlvsym` lookups are not interposed.
 - **Low-level key setup** (`AES_set_encrypt_key`, …) only knows the cipher family and key size, not the mode: it is allowed when any mode of that family and size is allowed.
+- **pyca/cryptography under the guard** stops at import, because it loads OpenSSL's `default` provider and the guard refuses that ([#51](https://github.com/lexcipher-sec/lexcipher-openssl/issues/51)). Do not guard Python programs that import `cryptography` or pyOpenSSL until it is fixed.
 - **Certificate chains** verified by `CMS_verify`, `PKCS7_verify` or `OCSP_basic_verify` inside libcrypto are not checked by the guard's `x509.chain_signature` rule.
 
 ### lexcipher-java

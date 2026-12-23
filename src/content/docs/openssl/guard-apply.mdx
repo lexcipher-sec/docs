@@ -4,15 +4,15 @@ description: 'lexcipherctl guard plan / apply / status / rollback: one action pe
 sidebar:
   order: 5.4
   badge:
-    text: Unreleased
-    variant: caution
+    text: New
+    variant: tip
 ---
 
 import DeebSays from '../../../components/DeebSays.astro';
 import { Aside, Badge, Steps } from '@astrojs/starlight/components';
 import ApplyActions from '../../../components/diagrams/openssl/ApplyActions.astro';
 
-<Badge text="Unreleased: on main after lexcipher-openssl #44" variant="caution" />
+<Badge text="New in lexcipher-openssl 0.4.0" variant="tip" />
 
 <DeebSays title="In short">
 [`scan`](/docs/openssl/scan/) finds the programs that would bypass the provider. `guard apply` acts on that list program by program: block it with fapolicyd, put the guard on one systemd service, relink one file, or just report it. Nothing is preloaded into every process, every change is recorded, and `guard rollback` puts the host back exactly as it was.

@@ -68,7 +68,7 @@ This page uses a **development** build (`--features dev`) and the repository's `
    ```sh
    echo hi | openssl dgst -sha256                                # allowed
    echo hi | openssl dgst -sha1                                  # audited: works, and reports it
-   echo hi | openssl dgst -md5                                   # denied: not in the policy
+   echo hi | openssl dgst -md5                                   # denied: the policy denies MD5
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048  # denied: strict requires 3072
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072  # allowed
    ```
@@ -77,10 +77,11 @@ This page uses a **development** build (`--features dev`) and the repository's `
 
    ```text
    lexcipher-audit: {"v":1,…,"profile":"example-strict","epoch":1,"op":"digest","alg":"SHA1","decision":"audit_use","rule":"table",…}
+   lexcipher-audit: {"v":1,…,"op":"digest","alg":"MD5","decision":"enforce_deny","rule":"table",…}
    lexcipher-audit: {"v":1,…,"op":"keygen","alg":"RSA","decision":"enforce_deny","rule":"rsa.keygen","violation":"KeyTooSmall","observed":2048,"required":3072,…}
    ```
 
-   MD5 produces no event: a denied algorithm is never offered, so OpenSSL fails to fetch it, exactly as if it did not exist.
+   A denied digest is still listed, so code that only checks for it (Python's `hashlib.md5`) keeps loading; hashing with it fails. Other denied algorithms are not offered at all: the fetch fails as if they did not exist, and no event is sent.
 
 </Steps>
 
