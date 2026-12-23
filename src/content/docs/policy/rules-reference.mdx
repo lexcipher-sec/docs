@@ -20,8 +20,10 @@ Two kinds of entries: **lists** under `crypto.algorithms` choose algorithms (`al
 |---|---|---|
 | `allow` | list of names | Allowed. |
 | `audit` | list of names | Allowed, and every use is reported (`audit_use`). |
-| `deny` | list of names | Not offered: the fetch fails as if the algorithm did not exist. |
+| `deny` | list of names | Not offered: the fetch fails as if the algorithm did not exist. **Digests are the exception:** a denied digest is listed and can be fetched, but hashing with it fails (`enforce_deny`, rule `table`). |
 | `default` | `allow` / `audit` / `deny` | For every algorithm of this class that is not listed. Overrides `default_action` for this class only. |
+
+Why digests differ: some software checks that a digest exists before it needs it. CPython on RHEL and AlmaLinux has no built-in MD5; `import hashlib` creates an empty MD5 and removes `hashlib.md5` when that fails, and Django then fails at import without ever hashing with MD5. A denied digest is therefore exported and refused at `update`, `final` and `squeeze`; the one-shot entry point is removed. `openssl list -digest-algorithms` shows denied digests under `lexcipher`. Every other class is still left out of the provider's table when denied.
 
 | Class | OpenSSL operation | Example names |
 |---|---|---|

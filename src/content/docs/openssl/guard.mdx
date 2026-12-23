@@ -14,7 +14,7 @@ The provider sees everything that goes through providers. `liblexcipher_guard.so
 </DeebSays>
 
 <Aside type="caution" title="The global preload is deprecated">
-Preloading the guard into every process through `/etc/ld.so.preload` (`guard enable`) is deprecated. Use a read-only [`lexcipherctl scan`](/docs/openssl/scan/) to find the programs that need it, then [`guard apply`](/docs/openssl/guard-apply/) to act on those programs only: block with fapolicyd, guard one systemd unit, relink, or audit. See [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). The library and everything under [What it does](#what-it-does) stay the same: only how it is put into a process changes. Both commands are unreleased (on main after lexcipher-openssl #42 and #44).
+Preloading the guard into every process through `/etc/ld.so.preload` (`guard enable`) is deprecated. Use a read-only [`lexcipherctl scan`](/docs/openssl/scan/) to find the programs that need it, then [`guard apply`](/docs/openssl/guard-apply/) to act on those programs only: block with fapolicyd, guard one systemd unit, relink, or audit. See [decision 0039](/docs/decisions/0039-scan-and-targeted-guard/). The library and everything under [What it does](#what-it-does) stay the same: only how it is put into a process changes. Both commands are in lexcipher-openssl 0.4.0 and later.
 </Aside>
 
 ## Why it exists
@@ -71,7 +71,7 @@ Library contexts created **by providers** (`OSSL_LIB_CTX_new_from_dispatch`, `_n
 
 - `OPENSSL_CONF` is pinned to `/etc/lexcipher/openssl.cnf` when that file exists; otherwise it is unset, so OpenSSL uses its built-in default file (which `apply` configures on EL).
 - `OPENSSL_MODULES`, `OPENSSL_ENGINES` and `OPENSSL_CONF_INCLUDE` are unset, so a provider named `lexcipher` can only come from the system modules directory.
-- `OPENSSL_INIT_NO_LOAD_CONFIG`, `OPENSSL_INIT_set_config_filename` and `OPENSSL_no_config` are ignored.
+- `OPENSSL_INIT_NO_LOAD_CONFIG`, `OPENSSL_INIT_set_config_filename`, `OPENSSL_INIT_set_config_appname`, `OPENSSL_INIT_set_config_file_flags` and `OPENSSL_no_config` are ignored. The last two matter together: Debian and Ubuntu `node` 18 sets the section name `nodejs_conf` and flags without `CONF_MFLAGS_DEFAULT_SECTION`, which would otherwise skip the system configuration and leave the `default` provider active.
 - A new application library context loads the pinned configuration immediately, so it never falls back to `default`.
 - If an application loads a configuration file itself and that activates `default`, `legacy` or `fips`, the process is stopped (an activated provider cannot safely be taken back):
 
@@ -109,6 +109,8 @@ The same `init_failed` event the provider sends goes to `lexcipher-auditd`.
 <Aside type="caution" title="A guard, not a sandbox">
 The guard cannot reach a program with its own statically linked OpenSSL (for example some Python builds and wheels that bundle OpenSSL), a program that issues raw system calls or carries its own crypto code, or code that deliberately unhooks it from inside the process. `dlvsym` lookups are not interposed. Treat it as a guard against accidental and casual use of weak crypto.
 </Aside>
+
+**pyca/cryptography does not import under the guard** ([lexcipher-openssl #51](https://github.com/lexcipher-sec/lexcipher-openssl/issues/51)). Every version loads the `default` provider at import and stops if that load fails, which the guard refuses. This affects pyOpenSSL and everything built on `cryptography`. Do not guard Python programs that import it until #51 is fixed. Python's own `ssl`, `hashlib` and `hmac` work.
 
 How much of libcrypto's calls **to itself** are interposed depends on how the distribution linked it: Fedora and EL bind them inside the library; Debian and Ubuntu call most exported functions through the PLT. While the guard is doing its own work (loading and verifying the policy, judging a call), every hook on that thread forwards unchanged, and so do hooks reached while a provider builds its own context. CI runs the guard suite on EL10, Wolfi (OpenSSL 3.6 and 4.0) and Debian 13.
 

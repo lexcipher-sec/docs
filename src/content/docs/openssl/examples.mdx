@@ -123,10 +123,11 @@ openssl req -x509 -new -key k3072.pem -subj /CN=lexcipher -days 1 -out cert.pem 
 Python's `hashlib` and `hmac` use OpenSSL when `_hashlib` is linked against the shared libcrypto. `hashlib` goes through providers; Python's HMAC goes through OpenSSL's legacy `HMAC_*` API, which the [guard](/docs/openssl/guard/) covers.
 
 ```python
-import _hashlib, hmac
+import _hashlib, hashlib, hmac
 
 _hashlib.new("sha256", b"x")                    # allowed
-_hashlib.new("md5", b"x")                       # raises: MD5 is not available (denied by the policy)
+from hashlib import md5                         # works: a denied digest is still listed
+md5(b"x")                                       # raises: lexcipher: digest MD5 denied by policy
 
 hmac.new(b"k" * 32, b"m", "sha256").digest()    # allowed
 hmac.new(b"k" * 16, b"m", "sha256").digest()    # refused with the guard: hmac.min_key_len is 32

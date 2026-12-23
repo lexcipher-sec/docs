@@ -39,7 +39,7 @@ Both read the same `policy.bin`, through the same format, algorithm registry and
 
 | Layer | Example rules | Where it is checked |
 |---|---|---|
-| Algorithms | Allow `SHA2-256`, audit `SHA1`, deny `MD5`; deny everything not listed | Denied algorithms are never offered: the fetch fails |
+| Algorithms | Allow `SHA2-256`, audit `SHA1`, deny `MD5`; deny everything not listed | Denied algorithms are never offered: the fetch fails. Denied digests are listed but refused at use |
 | Keys and parameters | RSA ≥ 3072 bits to generate, ≥ 2048 to verify; EC curves; DH prime size; PBKDF2 iterations and salt; HMAC digest and key length | When a key is generated or an operation is initialised |
 | TLS | Minimum protocol, TLS 1.2 ciphers, TLS 1.3 suites, groups, signature algorithms | Generated libssl configuration, and the TLS groups and signature algorithms the provider offers to libssl |
 | Certificate chains | Digests allowed in chain signatures (`x509.chain_signature`) | `lexcipher-guard` for OpenSSL; the agent for Java |
