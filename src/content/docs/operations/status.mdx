@@ -21,12 +21,12 @@ Until 1.0, the `policy.bin` format, the YAML schema and the command-line tools m
 | Component | Latest release | Date |
 |---|---|---|
 | lexcipher-openssl | [v0.4.0](https://github.com/lexcipher-sec/lexcipher-openssl/releases/tag/v0.4.0) | 2026-12-23 |
-| lexcipher-java | [v0.1.0-alpha.5](https://github.com/lexcipher-sec/lexcipher-java/releases/tag/v0.1.0-alpha.5) | 2026-12-09 |
+| lexcipher-java | [v0.1.0-alpha.6](https://github.com/lexcipher-sec/lexcipher-java/releases/tag/v0.1.0-alpha.6) | 2026-12-23 |
 
 The changelogs' *Unreleased* sections list what is on `main` and will be in the next release:
 
 - **lexcipher-openssl:** nothing yet since 0.4.0.
-- **lexcipher-java:** an agent that installs faster and makes repeated `getInstance` and `init` calls cheaper, and fails closed when a hooked JDK class cannot be changed.
+- **lexcipher-java:** nothing yet since 0.1.0-alpha.6.
 
 ## Known limitations
 
@@ -43,7 +43,7 @@ The changelogs' *Unreleased* sections list what is on `main` and will be in the 
 - **Cryptography outside Java code** (native code the application loads through JNI) is the OpenSSL provider's job, not the agent's.
 - **Parameters without a rule** in the policy format stay out of reach in both Java and OpenSSL: GCM tag and IV length, the RSA-OAEP digest, and standalone (non-TLS) DH key size. Outside TLS, DH is allowed or denied as a whole.
 - **Algorithms OpenSSL does not have** (GOST, Skein, Falcon, …) cannot be named in a policy; they follow the default.
-- **Known issues listed in the [0.1.0-alpha.5 changelog](https://github.com/lexcipher-sec/lexcipher-java/blob/main/CHANGELOG.md)**, from the hardening review: the TLS audit report misses handshakes that Java 11+ starts implicitly; a PBE `Cipher.init` without parameters uses the JDK's default 4096 iterations, which is not checked; the `RSASSA-PSS` bookkeeping takes a lock on every `Signature` call once a PSS signature has been seen.
+- **Known issues listed in the [0.1.0-alpha.5 changelog](https://github.com/lexcipher-sec/lexcipher-java/blob/main/CHANGELOG.md)** and still open in 0.1.0-alpha.6, from the hardening review: the TLS audit report misses handshakes that Java 11+ starts implicitly; a PBE `Cipher.init` without parameters uses the JDK's default 4096 iterations, which is not checked; the `RSASSA-PSS` bookkeeping takes a lock on every `Signature` call once a PSS signature has been seen.
 - **Java 8** is tested on current Temurin 8u; older 8u builds are not.
 - On Java 9 and later, the JVM prints one harmless line saying class-data sharing is limited to boot classes, because the agent appends to the boot class path.
 
