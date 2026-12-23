@@ -54,24 +54,24 @@ build `liblexcipher_jni.so` from source with your own anchor in `LEXCIPHER_TRUST
    <Tabs>
      <TabItem label="RPM (EL9+)">
        ```sh
-       sudo dnf install ./lexcipher-java-0.1.0.alpha.5-1.x86_64.rpm
+       sudo dnf install ./lexcipher-java-0.1.0.alpha.6-1.x86_64.rpm
        ```
      </TabItem>
      <TabItem label="DEB (Debian, Ubuntu)">
        ```sh
-       sudo apt install ./lexcipher-java_0.1.0.alpha.5_amd64.deb
+       sudo apt install ./lexcipher-java_0.1.0.alpha.6_amd64.deb
        ```
      </TabItem>
      <TabItem label="APK (Alpine)">
        ```sh
-       apk add --allow-untrusted ./lexcipher-java_0.1.0_alpha.5_x86_64.apk
+       apk add --allow-untrusted ./lexcipher-java_0.1.0_alpha.6_x86_64.apk
        ```
        The package is not signed for `apk`, hence `--allow-untrusted` (the release workflow installs
        it the same way). Check it against `SHA256SUMS` first. It depends on `libgcc`.
      </TabItem>
      <TabItem label="Tarball (no package manager)">
        ```sh
-       tar xzf lexcipher-java-0.1.0-alpha.5-linux-amd64.tar.gz
+       tar xzf lexcipher-java-0.1.0-alpha.6-linux-amd64.tar.gz
        # lexcipher-agent.jar, liblexcipher_jni.so, README.md, LICENSE
        ```
        Use `linux-musl-<arch>` on Alpine. Copy the two files where you like and pass
